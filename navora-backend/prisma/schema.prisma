@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String               @id @default(uuid())
+  name             String
+  email            String               @unique
+  passwordHash     String
+  role             String
+  organization     String?
+  status           String               @default("ACTIVE")
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  
+  // Relations
+  procurementRequests ProcurementRequest[]
+  notifications       Notification[]
+}
+
+model ProcurementRequest {
+  id                   String               @id @default(uuid())
+  requestId            String               @unique
+  createdBy            String
+  commodity            String
+  cargoQuantity        Int
+  unit                 String               @default("MT")
+  originCountry        String
+  originPort           String
+  destinationPort      String
+  destinationState     String?
+  requiredDeliveryDate DateTime
+  procurementType      String               @default("SPOT")
+  mlRecommendation     String?
+  mlConfidence         Float?
+  requestReason        String?
+  status               String               @default("DRAFT")
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  
+  // Relations
+  user                 User                 @relation(fields: [createdBy], references: [id])
+  rfqs                 RFQ[]
+  negotiations         Negotiation[]
+  tenders              Tender[]
+  voyages              Voyage[]
+}
+
+model RFQ {
+  id                   String               @id @default(uuid())
+  rfqId                String               @unique
+  procurementRequestId String
+  createdBy            String
+  cargoQuantity        Int
+  commodity            String
+  vesselClass          String
+  originPort           String
+  destinationPort      String
+  submissionDeadline   DateTime
+  targetRate           Float?
+  specialConditions    String?
+  status               String               @default("DRAFT") // DRAFT, PUBLISHED, CLOSED
+  publishedAt          DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  // Relations
+  procurementRequest   ProcurementRequest   @relation(fields: [procurementRequestId], references: [id])
+  brokerQuotations     BrokerQuotation[]
+  negotiations         Negotiation[]
+  tenders              Tender[]
+}
+
+model Broker {
+  id               String               @id @default(uuid())
+  companyName      String
+  contactName      String
+  email            String               @unique
+  phone            String?
+  status           String               @default("ACTIVE")
+  
+  // Relations
+  vessels          Vessel[]
+  brokerQuotations BrokerQuotation[]
+  tenders          Tender[]
+}
+
+model Vessel {
+  id                 String               @id @default(uuid())
+  vesselName         String
+  imoNumber          String               @unique
+  vesselType         String
+  dwt                Int
+  loa                Float
+  beam               Float
+  draft              Float
+  vesselAge          Int
+  serviceSpeed       Float
+  availabilityStatus String               @default("AVAILABLE")
+  brokerId           String
+  
+  // Relations
+  broker             Broker               @relation(fields: [brokerId], references: [id])
+  brokerQuotations   BrokerQuotation[]
+  tenders            Tender[]
+  voyages            Voyage[]
+}
+
+model BrokerQuotation {
+  id                   String               @id @default(uuid())
+  rfqId                String
+  brokerId             String
+  vesselId             String
+  quotedRate           Float
+  currency             String               @default("USD")
+  quotedAmount         Float?
+  laycanStart          DateTime
+  laycanEnd            DateTime
+  validity             DateTime
+  notes                String?
+  compatibilityStatus  String               @default("PENDING")
+  compatibilityScore   Float?
+  operationalRiskScore Float?
+  predictionConfidence Float?
+  status               String               @default("SUBMITTED") // SUBMITTED, VALIDATED, REJECTED
+  submittedAt          DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  
+  // Relations
+  rfq                  RFQ                  @relation(fields: [rfqId], references: [id])
+  broker               Broker               @relation(fields: [brokerId], references: [id])
+  vessel               Vessel               @relation(fields: [vesselId], references: [id])
+  negotiations         Negotiation[]
+  tenders              Tender[]
+}
+
+model Negotiation {
+  id                   String               @id @default(uuid())
+  procurementRequestId String
+  rfqId                String
+  quoteId              String
+  initiatedBy          String
+  status               String               @default("IN_PROGRESS") // IN_PROGRESS, AGREED, REJECTED
+  originalQuote        Float
+  currentQuote         Float
+  finalQuote           Float?
+  benchmarkRate        Float?
+  savingsPerMt         Float?
+  totalSavings         Float?
+  createdAt            DateTime             @default(now())
+  completedAt          DateTime?
+  
+  // Relations
+  procurementRequest   ProcurementRequest   @relation(fields: [procurementRequestId], references: [id])
+  rfq                  RFQ                  @relation(fields: [rfqId], references: [id])
+  brokerQuotation      BrokerQuotation      @relation(fields: [quoteId], references: [id])
+  messages             NegotiationMessage[]
+}
+
+model NegotiationMessage {
+  id            String       @id @default(uuid())
+  negotiationId String
+  senderId      String
+  senderRole    String
+  message       String
+  quotedRate    Float?
+  timestamp     DateTime     @default(now())
+  
+  // Relations
+  negotiation   Negotiation  @relation(fields: [negotiationId], references: [id])
+}
+
+model Tender {
+  id                     String               @id @default(uuid())
+  tenderId               String               @unique
+  procurementRequestId   String
+  rfqId                  String
+  selectedQuoteId        String
+  selectedBrokerId       String
+  selectedVesselId       String
+  initialRate            Float
+  finalNegotiatedRate    Float
+  mlBenchmarkRate        Float?
+  savingsPerMt           Float?
+  totalSavings           Float?
+  justification          String?
+  status                 String               @default("PENDING_APPROVAL") // PENDING_APPROVAL, APPROVED, REJECTED
+  createdBy              String
+  submittedForApprovalAt DateTime             @default(now())
+  approvedAt             DateTime?
+  approvedBy             String?
+  rejectionReason        String?
+  
+  // Relations
+  procurementRequest     ProcurementRequest   @relation(fields: [procurementRequestId], references: [id])
+  rfq                    RFQ                  @relation(fields: [rfqId], references: [id])
+  brokerQuotation        BrokerQuotation      @relation(fields: [selectedQuoteId], references: [id])
+  broker                 Broker               @relation(fields: [selectedBrokerId], references: [id])
+  vessel                 Vessel               @relation(fields: [selectedVesselId], references: [id])
+  voyages                Voyage[]
+}
+
+model Voyage {
+  id                   String               @id @default(uuid())
+  tenderId             String
+  procurementRequestId String
+  vesselId             String
+  vesselName           String
+  originPort           String
+  destinationPort      String
+  cargoQuantity        Int
+  loadingDate          DateTime?
+  expectedArrival      DateTime?
+  expectedDelivery     DateTime?
+  waitingTime          Float?
+  allowedLaytime       Float?
+  demurrageRisk        String?
+  berthStatus          String?
+  vesselCompatibility  String?
+  cargoDeliveryStatus  String?
+  voyageStatus         String               @default("PENDING_PORT_REVIEW")
+  completedAt          DateTime?
+  
+  // Relations
+  tender               Tender               @relation(fields: [tenderId], references: [id])
+  procurementRequest   ProcurementRequest   @relation(fields: [procurementRequestId], references: [id])
+  vessel               Vessel               @relation(fields: [vesselId], references: [id])
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  userId     String
+  role       String
+  type       String
+  title      String
+  message    String
+  entityType String
+  entityId   String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  
+  // Relations
+  user       User     @relation(fields: [userId], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  entityType  String
+  entityId    String
+  action      String
+  performedBy String
+  oldStatus   String?
+  newStatus   String?
+  metadata    String?  // Store JSON as string
+  timestamp   DateTime @default(now())
+}
