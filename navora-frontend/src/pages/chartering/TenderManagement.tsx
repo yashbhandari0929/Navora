@@ -23,7 +23,7 @@ export const TenderManagement = () => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   
-  const { negotiations, brokerQuotations, rfqs, createTender } = useAppStore();
+  const { negotiations, brokerQuotations, rfqs, brokers, createTender } = useAppStore();
   
   const stateNegId = location.state?.negotiationId;
   const activeNegotiation = stateNegId 
@@ -32,6 +32,7 @@ export const TenderManagement = () => {
 
   const quote = activeNegotiation ? brokerQuotations.find(q => q.id === activeNegotiation.quote_id) : null;
   const rfq = activeNegotiation ? rfqs.find(r => r.id === activeNegotiation.rfq_id) : null;
+  const broker = quote ? brokers.find(b => b.id === quote.broker_id) : null;
 
   const mlBenchmark = activeNegotiation?.benchmark_rate || rfq?.target_rate || 0; 
   const savings = (mlBenchmark - (activeNegotiation?.current_quote || 0)) * (rfq?.cargo_quantity || 0);
@@ -152,7 +153,7 @@ export const TenderManagement = () => {
                   </div>
                   <div className="flex justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
                     <span className="text-sm text-slate-500">Broker</span>
-                    <span className="text-sm font-medium">{quote.broker_id}</span>
+                    <span className="text-sm font-medium">{broker?.company_name || quote.broker_id}</span>
                   </div>
                   <div className="flex justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
                     <span className="text-sm text-slate-500">Vessel</span>

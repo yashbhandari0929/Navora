@@ -274,7 +274,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           ml_confidence: pr.mlConfidence,
           request_reason: pr.requestReason,
           created_at: pr.createdAt,
-          updated_at: pr.updatedAt
+          updated_at: pr.updatedAt,
+          tenders: pr.tenders
         }));
         set({ procurementRequests: mapped });
       }
@@ -641,7 +642,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           rfq: t.rfq,
           broker: t.broker,
           brokerQuotation: t.brokerQuotation,
-          vessel: t.vessel
+          vessel: t.vessel,
+          procurementRequest: t.procurementRequest
         }));
         set({ tenders: mapped });
       }
@@ -685,13 +687,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (response.success) {
         await get().fetchTenders();
         await get().fetchProcurementRequests();
+        await get().fetchVoyages(); // Refetch voyages since backend auto-created one
         
         const tender = response.data;
         addNotification('ALL', 'PORT_OPERATIONS', 'ACTION_REQUIRED', 'Voyage Ready', `Tender ${tender.tenderId} is approved and requires port review.`, 'Tender', tender.id);
         addNotification('ALL', 'PROCUREMENT_HEAD', 'SUCCESS', 'Tender Approved', `Your request for ${tender.tenderId} has been approved.`, 'ProcurementRequest', tender.procurementRequestId);
-        
-        // Auto-create initial voyage record
-        get().createVoyage(id, user);
       }
     } catch (error) {
       console.error('Failed to approve tender:', error);

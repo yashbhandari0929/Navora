@@ -186,6 +186,7 @@ export interface Tender {
   broker?: any;
   brokerQuotation?: any;
   vessel?: any;
+  procurementRequest?: any;
 }
 
 export type VoyageStatus = 'PENDING_PORT_REVIEW' | 'CLEARED' | 'IN_TRANSIT' | 'ARRIVED' | 'LOADING' | 'UNLOADING' | 'COMPLETED';

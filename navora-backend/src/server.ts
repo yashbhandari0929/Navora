@@ -44,20 +44,33 @@ app.use('/api/vessels', vesselRoutes);
 // ==========================================
 // PHASE 19 - HEALTH CHECK
 // ==========================================
-app.get('/api/health', async (req: Request, res: Response) => {
+app.get('/api/health/db', async (req: Request, res: Response) => {
   try {
-    // Test the actual Prisma/PostgreSQL connection
-    await prisma.$queryRaw`SELECT 1`;
-    res.json({
-      status: 'ok',
-      database: 'connected'
-    });
+    const dbInfo: any[] = await prisma.$queryRaw`
+      SELECT 
+        current_database() AS database, 
+        current_user AS user, 
+        inet_server_addr() AS host, 
+        inet_server_port() AS port, 
+        current_schema() AS schema;
+    `;
+    
+    if (dbInfo && dbInfo.length > 0) {
+      res.json({
+        connected: true,
+        database: dbInfo[0].database,
+        host: dbInfo[0].host,
+        port: dbInfo[0].port,
+        schema: dbInfo[0].schema
+      });
+    } else {
+      res.status(500).json({ connected: false, error: 'Could not retrieve DB info' });
+    }
   } catch (error) {
     console.error('Database connection failed:', error);
     res.status(500).json({
-      status: 'error',
-      database: 'disconnected',
-      error: error instanceof Error ? error.message : 'Unknown error'
+      connected: false,
+      error: 'Database connection failed'
     });
   }
 });

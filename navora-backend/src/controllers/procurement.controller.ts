@@ -10,6 +10,13 @@ export const getProcurementRequests = async (req: Request, res: Response): Promi
       include: {
         user: {
           select: { name: true, organization: true }
+        },
+        tenders: {
+          include: {
+            vessel: true,
+            broker: true,
+            brokerQuotation: true
+          }
         }
       }
     });

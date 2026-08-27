@@ -49,6 +49,19 @@ export const createTender = async (req: Request, res: Response): Promise<void> =
       justification
     } = req.body;
 
+    // Validate existence of required relationships
+    const rfq = await prisma.rFQ.findUnique({ where: { id: rfq_id } });
+    if (!rfq) {
+      res.status(404).json({ success: false, error: { message: 'RFQ not found' } });
+      return;
+    }
+    
+    const quote = await prisma.brokerQuotation.findUnique({ where: { id: selected_quote_id } });
+    if (!quote) {
+      res.status(404).json({ success: false, error: { message: 'Quotation not found' } });
+      return;
+    }
+
     const count = await prisma.tender.count();
     const tenderId = `TND-${new Date().getFullYear()}-${(count + 1).toString().padStart(3, '0')}`;
 
@@ -104,6 +117,22 @@ export const updateTenderStatus = async (req: Request, res: Response): Promise<v
 
     const { status, rejection_reason } = req.body;
     
+    // Fetch existing tender to validate and get relations
+    const existingTender = await prisma.tender.findUnique({
+      where: { id },
+      include: { rfq: true, vessel: true }
+    });
+    
+    if (!existingTender) {
+      res.status(404).json({ success: false, error: { message: 'Tender not found' } });
+      return;
+    }
+
+    if (existingTender.status !== 'PENDING_APPROVAL' && existingTender.status !== 'UNDER_REVIEW') {
+      res.status(400).json({ success: false, error: { message: 'Tender is not in a valid state for approval/rejection' } });
+      return;
+    }
+
     const updateData: any = { status };
     if (status === 'APPROVED') {
       updateData.approvedAt = new Date();
@@ -113,29 +142,63 @@ export const updateTenderStatus = async (req: Request, res: Response): Promise<v
       updateData.rejectionReason = rejection_reason;
     }
 
-    const tender = await prisma.tender.update({
-      where: { id },
-      data: updateData
-    });
+    // Execute in transaction to ensure voyage is created exactly once
+    const result = await prisma.$transaction(async (tx) => {
+      const updatedTender = await tx.tender.update({
+        where: { id },
+        data: updateData
+      });
 
-    // Update PR status
-    await prisma.procurementRequest.update({
-      where: { id: tender.procurementRequestId },
-      data: { status: status === 'APPROVED' ? 'PORT_PENDING' : 'REJECTED' }
-    });
+      // Update PR status
+      await tx.procurementRequest.update({
+        where: { id: existingTender.procurementRequestId },
+        data: { status: status === 'APPROVED' ? 'PORT_PENDING' : 'REJECTED' }
+      });
 
-    await prisma.auditLog.create({
-      data: {
-        entityType: 'Tender',
-        entityId: id,
-        action: status === 'APPROVED' ? 'TENDER_APPROVED' : 'TENDER_REJECTED',
-        performedBy: userId,
-        newStatus: status,
-        metadata: rejection_reason ? JSON.stringify({ reason: rejection_reason }) : null
+      await tx.auditLog.create({
+        data: {
+          entityType: 'Tender',
+          entityId: id,
+          action: status === 'APPROVED' ? 'TENDER_APPROVED' : 'TENDER_REJECTED',
+          performedBy: userId,
+          newStatus: status,
+          metadata: rejection_reason ? JSON.stringify({ reason: rejection_reason }) : null
+        }
+      });
+
+      if (status === 'APPROVED') {
+        // Ensure we don't create duplicate voyages if already exists
+        const existingVoyage = await tx.voyage.findFirst({ where: { tenderId: id } });
+        if (!existingVoyage) {
+          const newVoyage = await tx.voyage.create({
+            data: {
+              tenderId: updatedTender.id,
+              procurementRequestId: updatedTender.procurementRequestId,
+              vesselId: updatedTender.selectedVesselId,
+              vesselName: existingTender.vessel.vesselName,
+              originPort: existingTender.rfq.originPort,
+              destinationPort: existingTender.rfq.destinationPort,
+              cargoQuantity: existingTender.rfq.cargoQuantity,
+              voyageStatus: 'PENDING_PORT_REVIEW'
+            }
+          });
+          
+          await tx.auditLog.create({
+            data: {
+              entityType: 'Voyage',
+              entityId: newVoyage.id,
+              action: 'VOYAGE_CREATED',
+              performedBy: userId,
+              newStatus: 'PENDING_PORT_REVIEW'
+            }
+          });
+        }
       }
+      
+      return updatedTender;
     });
 
-    res.json({ success: true, data: tender });
+    res.json({ success: true, data: result });
   } catch (error) {
     console.error('Failed to update tender:', error);
     res.status(500).json({ success: false, error: { message: 'Failed to update tender' } });

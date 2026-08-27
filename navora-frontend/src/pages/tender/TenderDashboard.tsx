@@ -20,7 +20,7 @@ export const TenderDashboard = () => {
       id: tender.id,
       tender: tender.tender_id || tender.id,
       rfq: tender.rfq?.rfqId || 'N/A',
-      broker: tender.broker?.companyName || 'N/A',
+      broker: tender.broker?.companyName || tender.broker?.company_name || tender.broker?.name || 'N/A',
       freight: `$${currentRate.toFixed(2)}`,
       savingsValue: savings,
       savings: `${savings >= 0 ? '$' : '-$'}${Math.abs(savings).toLocaleString()}`,
