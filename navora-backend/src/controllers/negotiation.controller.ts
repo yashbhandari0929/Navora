@@ -5,15 +5,48 @@ const prisma = new PrismaClient();
 
 export const getNegotiations = async (req: Request, res: Response): Promise<void> => {
   try {
+    const userId = req.user?.userId;
+    const userRole = req.user?.role;
+    
+    let whereClause: any = {};
+    if (userRole === 'SHIPBROKER' && userId) {
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (user) {
+        const broker = await prisma.broker.findUnique({ where: { email: user.email } });
+        if (broker) {
+          whereClause = { brokerQuotation: { brokerId: broker.id } };
+        }
+      }
+    } else if (userRole === 'CHARTERING_OFFICER' || userRole === 'CHARTERING_MANAGER') {
+      // Allow chartering to see all or filter by their RFQs if needed
+    }
+
     const negotiations = await prisma.negotiation.findMany({
+      where: whereClause,
       orderBy: { createdAt: 'desc' },
       include: {
         messages: {
           orderBy: { timestamp: 'asc' }
+        },
+        rfq: true,
+        brokerQuotation: {
+          include: {
+            broker: true,
+            vessel: true
+          }
         }
       }
     });
-    res.json({ success: true, data: negotiations });
+
+    const result = await Promise.all(negotiations.map(async (n) => {
+      const charteringUser = await prisma.user.findUnique({ where: { id: n.rfq.createdBy } });
+      return {
+        ...n,
+        charteringUser: charteringUser ? { id: charteringUser.id, name: charteringUser.name, email: charteringUser.email } : null
+      };
+    }));
+
+    res.json({ success: true, data: result });
   } catch (error) {
     console.error('Failed to get negotiations:', error);
     res.status(500).json({ success: false, error: { message: 'Failed to fetch negotiations' } });
@@ -182,3 +215,82 @@ export const startNegotiation = async (req: Request, res: Response): Promise<voi
     res.status(500).json({ success: false, error: { message: 'Failed to start negotiation' } });
   }
 };
+
+export const deleteNegotiation = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = req.params.id as string;
+    const userId = req.user?.userId;
+    const userRole = req.user?.role;
+    
+    if (!userId || !userRole) {
+      res.status(401).json({ success: false, error: { message: 'Unauthorized' } });
+      return;
+    }
+
+    const negotiation = await prisma.negotiation.findUnique({
+      where: { id },
+      include: {
+        brokerQuotation: true,
+        rfq: true
+      }
+    });
+
+    if (!negotiation) {
+      res.status(404).json({ success: false, error: { message: 'Negotiation not found' } });
+      return;
+    }
+
+    // Role-based ownership check
+    if (userRole === 'SHIPBROKER') {
+      const dbUser = await prisma.user.findUnique({ where: { id: userId } });
+      const broker = dbUser ? await prisma.broker.findUnique({ where: { email: dbUser.email } }) : null;
+      if (!broker || negotiation.brokerQuotation.brokerId !== broker.id) {
+        res.status(403).json({ success: false, error: { message: 'Forbidden: You do not own this quotation' } });
+        return;
+      }
+    } else if (userRole === 'CHARTERING_OFFICER' || userRole === 'CHARTERING_MANAGER') {
+      // Allow chartering officers to delete their managed RFQ negotiations
+      if (negotiation.rfq.createdBy !== userId) {
+        res.status(403).json({ success: false, error: { message: 'Forbidden: You do not manage this RFQ' } });
+        return;
+      }
+    } else {
+      res.status(403).json({ success: false, error: { message: 'Forbidden role' } });
+      return;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // Delete Messages
+      await tx.negotiationMessage.deleteMany({
+        where: { negotiationId: id }
+      });
+
+      // Delete Notifications linked to this Negotiation
+      await tx.notification.deleteMany({
+        where: { entityType: 'Negotiation', entityId: id }
+      });
+
+      // Delete AuditLogs for this Negotiation
+      await tx.auditLog.deleteMany({
+        where: { entityType: 'Negotiation', entityId: id }
+      });
+
+      // Reset the quotation status
+      await tx.brokerQuotation.update({
+        where: { id: negotiation.quoteId },
+        data: { status: 'VALIDATED' }
+      });
+
+      // Delete the Negotiation itself
+      await tx.negotiation.delete({
+        where: { id }
+      });
+    });
+
+    res.json({ success: true, message: 'Negotiation deleted successfully' });
+  } catch (error) {
+    console.error('Failed to delete negotiation:', error);
+    res.status(500).json({ success: false, error: { message: 'Failed to delete negotiation' } });
+  }
+};
+

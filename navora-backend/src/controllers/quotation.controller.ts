@@ -47,62 +47,106 @@ export const createQuotation = async (req: Request, res: Response): Promise<void
       demurrage_rate, detention_value, dispatch_rate
     } = req.body;
 
-    const vessel = await prisma.vessel.upsert({
-      where: { imoNumber: imo_number },
-      update: {},
-      create: {
-        imoNumber: imo_number,
-        vesselName: vessel_name,
-        vesselType: 'Bulk Carrier',
-        dwt: Number(dwt) || 0,
-        loa: Number(loa) || 0,
-        beam: 30.0,
-        draft: Number(draft) || 0,
-        vesselAge: 5,
-        serviceSpeed: 14.0,
-        brokerId: broker.id
-      }
-    });
-
-    const newQuote = await prisma.brokerQuotation.create({
-      data: {
-        rfqId: rfq_id,
-        brokerId: broker.id,
-        vesselId: vessel.id,
-        quotedRate: quoted_rate,
-        laycanStart: new Date(laycan_start),
-        laycanEnd: new Date(laycan_end),
-        validity: new Date(validity),
-        notes: JSON.stringify({
-          notes: notes || '',
-          demurrage_rate: demurrage_rate || null,
-          detention_value: detention_value || null,
-          dispatch_rate: dispatch_rate || null
-        }),
-        status: 'SUBMITTED'
-      }
-    });
-
-    // Update PR status
-    const rfq = await prisma.rFQ.findUnique({ where: { id: rfq_id } });
-    if (rfq) {
-      await prisma.procurementRequest.update({
-        where: { id: rfq.procurementRequestId },
-        data: { status: 'QUOTES_RECEIVED' }
+    const result = await prisma.$transaction(async (tx) => {
+      const vessel = await tx.vessel.upsert({
+        where: { imoNumber: imo_number },
+        update: {},
+        create: {
+          imoNumber: imo_number,
+          vesselName: vessel_name,
+          vesselType: 'Bulk Carrier',
+          dwt: Number(dwt) || 0,
+          loa: Number(loa) || 0,
+          beam: 30.0,
+          draft: Number(draft) || 0,
+          vesselAge: 5,
+          serviceSpeed: 14.0,
+          brokerId: broker.id
+        }
       });
-    }
 
-    await prisma.auditLog.create({
-      data: {
-        entityType: 'BrokerQuotation',
-        entityId: newQuote.id,
-        action: 'QUOTE_SUBMITTED',
-        performedBy: userId,
-        newStatus: 'SUBMITTED'
+      const newQuote = await tx.brokerQuotation.create({
+        data: {
+          rfqId: rfq_id,
+          brokerId: broker.id,
+          vesselId: vessel.id,
+          quotedRate: quoted_rate,
+          laycanStart: new Date(laycan_start),
+          laycanEnd: new Date(laycan_end),
+          validity: new Date(validity),
+          notes: JSON.stringify({
+            notes: notes || '',
+            demurrage_rate: demurrage_rate || null,
+            detention_value: detention_value || null,
+            dispatch_rate: dispatch_rate || null
+          }),
+          status: 'SUBMITTED'
+        }
+      });
+
+      const rfq = await tx.rFQ.findUnique({ where: { id: rfq_id } });
+      if (rfq) {
+        await tx.procurementRequest.update({
+          where: { id: rfq.procurementRequestId },
+          data: { status: 'QUOTES_RECEIVED' }
+        });
       }
+
+      await tx.auditLog.create({
+        data: {
+          entityType: 'BrokerQuotation',
+          entityId: newQuote.id,
+          action: 'QUOTE_SUBMITTED',
+          performedBy: userId,
+          newStatus: 'SUBMITTED'
+        }
+      });
+
+      let negotiation = await tx.negotiation.findFirst({
+        where: { quoteId: newQuote.id }
+      });
+
+      if (!negotiation && rfq) {
+        negotiation = await tx.negotiation.create({
+          data: {
+            procurementRequestId: rfq.procurementRequestId,
+            rfqId: rfq.id,
+            quoteId: newQuote.id,
+            initiatedBy: userId,
+            status: 'OPEN',
+            originalQuote: quoted_rate,
+            currentQuote: quoted_rate
+          }
+        });
+
+        await tx.auditLog.create({
+          data: {
+            entityType: 'Negotiation',
+            entityId: negotiation.id,
+            action: 'NEGOTIATION_STARTED',
+            performedBy: userId,
+            newStatus: 'OPEN'
+          }
+        });
+
+        await tx.notification.create({
+          data: {
+            userId: rfq.createdBy,
+            role: 'CHARTERING_OFFICER',
+            type: 'INFO',
+            title: 'New Quotation Received',
+            message: `${broker.companyName || 'A broker'} submitted a quotation for ${rfq.rfqId}.`,
+            entityType: 'RFQ',
+            entityId: rfq.id,
+            isRead: false
+          }
+        });
+      }
+
+      return { quotation: newQuote, negotiation };
     });
 
-    res.status(201).json({ success: true, data: newQuote });
+    res.status(201).json({ success: true, quotation: result.quotation, negotiation: result.negotiation });
   } catch (error) {
     console.error('Failed to create quotation:', error);
     res.status(500).json({ success: false, error: { message: 'Failed to create quotation' } });
@@ -164,32 +208,38 @@ export const selectWinningQuotation = async (req: Request, res: Response): Promi
 
     const rfq = await prisma.rFQ.findUnique({ where: { id: quote.rfqId } });
     
-    // Create negotiation
-    const negotiation = await prisma.negotiation.create({
-      data: {
-        procurementRequestId: rfq!.procurementRequestId,
-        rfqId: rfq!.id,
-        quoteId: quote.id,
-        initiatedBy: userId,
-        status: 'OPEN',
-        originalQuote: quote.quotedRate,
-        currentQuote: quote.quotedRate
-      }
+    // Find or Create negotiation
+    let negotiation = await prisma.negotiation.findFirst({
+      where: { quoteId: quote.id }
     });
+
+    if (!negotiation) {
+      negotiation = await prisma.negotiation.create({
+        data: {
+          procurementRequestId: rfq!.procurementRequestId,
+          rfqId: rfq!.id,
+          quoteId: quote.id,
+          initiatedBy: userId,
+          status: 'OPEN',
+          originalQuote: quote.quotedRate,
+          currentQuote: quote.quotedRate
+        }
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          entityType: 'Negotiation',
+          entityId: negotiation.id,
+          action: 'NEGOTIATION_STARTED',
+          performedBy: userId,
+          newStatus: 'OPEN'
+        }
+      });
+    }
 
     await prisma.procurementRequest.update({
       where: { id: rfq!.procurementRequestId },
       data: { status: 'NEGOTIATION' }
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        entityType: 'Negotiation',
-        entityId: negotiation.id,
-        action: 'NEGOTIATION_STARTED',
-        performedBy: userId,
-        newStatus: 'OPEN'
-      }
     });
 
     res.json({ success: true, data: updatedQuote });

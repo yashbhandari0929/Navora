@@ -4,32 +4,56 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Send, Paperclip, FileText, Search, Check, AlertCircle } from 'lucide-react';
+import { Send, Paperclip, FileText, Search, Check, AlertCircle, Trash2, Loader2, Phone, Video, MoreVertical } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useAppStore } from '@/store/appStore';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 export const BrokerNegotiations = () => {
   const { user } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
-  const { negotiations, negotiationMessages, brokerQuotations, rfqs, updateNegotiationStatus, addNegotiationMessage } = useAppStore();
+  const { 
+    brokerDashboardNegotiations, 
+    negotiationMessages, 
+    updateNegotiationStatus, 
+    addNegotiationMessage, 
+    deleteNegotiation,
+    fetchBrokerNegotiations,
+    fetchNegotiations
+  } = useAppStore();
   
-  // Only show negotiations for this broker
-  const myQuotes = brokerQuotations.filter(q => q.broker_id === user?.id);
-  const myNegotiations = negotiations.filter(n => myQuotes.some(q => q.id === n.quote_id) && n.status !== 'CLOSED');
+  // Polling for live sync
+  useEffect(() => {
+    fetchBrokerNegotiations();
+    fetchNegotiations();
+    const interval = setInterval(() => {
+      fetchBrokerNegotiations();
+      fetchNegotiations();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [fetchBrokerNegotiations, fetchNegotiations]);
 
-  const stateNegId = location.state?.negotiationId;
+  const { id } = useParams();
+  const stateNegId = id || location.state?.negotiationId;
   const activeNegotiation = stateNegId 
-    ? myNegotiations.find(n => n.id === stateNegId) 
-    : myNegotiations[myNegotiations.length - 1]; // Default to latest
+    ? brokerDashboardNegotiations.find(n => n.id === stateNegId) 
+    : brokerDashboardNegotiations.length > 0 ? brokerDashboardNegotiations[0] : null;
 
-  const quote = activeNegotiation ? myQuotes.find(q => q.id === activeNegotiation.quote_id) : null;
-  const rfq = activeNegotiation ? rfqs.find(r => r.id === activeNegotiation.rfq_id) : null;
-  const messages = activeNegotiation ? negotiationMessages.filter(m => m.negotiation_id === activeNegotiation.id) : [];
+  const quote = activeNegotiation ? activeNegotiation.brokerQuotation : null;
+  const rfq = activeNegotiation ? activeNegotiation.rfq : null;
+  
+  // Use messages from the global store, fallback to nested if they exist
+  const messages = activeNegotiation 
+    ? (negotiationMessages.filter(m => m.negotiation_id === activeNegotiation.id || (m as any).negotiationId === activeNegotiation.id).length > 0
+        ? negotiationMessages.filter(m => m.negotiation_id === activeNegotiation.id || (m as any).negotiationId === activeNegotiation.id)
+        : activeNegotiation.messages || [])
+    : [];
 
   const [inputText, setInputText] = useState('');
   const [inputRate, setInputRate] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -50,6 +74,20 @@ export const BrokerNegotiations = () => {
 
     setInputText('');
     setInputRate('');
+  };
+
+  const handleDeleteWorkspace = async () => {
+    if (!activeNegotiation || !user) return;
+    setIsDeleting(true);
+    try {
+      await deleteNegotiation(activeNegotiation.id, user);
+      setShowDeleteModal(false);
+      navigate('/broker/dashboard');
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   if (!activeNegotiation || !quote || !rfq) {
@@ -81,14 +119,14 @@ export const BrokerNegotiations = () => {
           </div>
           
           <div className="flex-1 overflow-y-auto">
-            {myNegotiations.map((neg) => {
-              const negRfq = rfqs.find(r => r.id === neg.rfq_id);
+            {brokerDashboardNegotiations.map((neg) => {
+              const negRfq = neg.rfq;
               const isActive = neg.id === activeNegotiation.id;
               
               return (
                 <div 
                   key={neg.id}
-                  onClick={() => navigate('/broker/negotiation', { state: { negotiationId: neg.id } })}
+                  onClick={() => navigate(`/broker/negotiations/${neg.id}`)}
                   className={`p-4 border-b border-slate-100 dark:border-slate-800 cursor-pointer relative transition-colors ${
                     isActive ? 'bg-blue-50/50 dark:bg-blue-900/10' : 'hover:bg-slate-50 dark:hover:bg-slate-900/50 bg-white dark:bg-slate-950'
                   }`}
@@ -97,16 +135,20 @@ export const BrokerNegotiations = () => {
                   <div className="flex items-start gap-3">
                     <div className="relative">
                       <Avatar className="h-10 w-10 border border-slate-200 dark:border-slate-700">
-                        <AvatarFallback className="bg-blue-100 text-blue-700 font-semibold text-[13px]">C</AvatarFallback>
+                        <AvatarFallback className="bg-blue-100 text-blue-700 font-semibold text-[13px]">
+                          {neg.charteringUser?.name?.charAt(0) || 'C'}
+                        </AvatarFallback>
                       </Avatar>
                       <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white dark:border-slate-950 rounded-full"></span>
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-baseline mb-0.5">
-                        <h4 className="text-[14px] font-semibold text-slate-900 dark:text-white truncate">Chartering</h4>
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {neg.charteringUser?.name || 'Chartering Officer'}
+                        </h4>
                       </div>
-                      <p className="text-[13px] font-medium text-slate-700 dark:text-slate-300 truncate">{negRfq?.rfq_id || 'Unknown RFQ'}</p>
-                      <p className="text-[12px] text-slate-500 truncate mt-0.5">Status: {neg.status.replace('_', ' ')}</p>
+                      <p className="text-[13px] font-medium text-slate-700 dark:text-slate-300 truncate">{negRfq?.rfqId || 'Unknown RFQ'} - {negRfq?.commodity}</p>
+                      <p className="text-[12px] text-slate-500 truncate mt-0.5 font-medium">Status: {neg.status.replace('_', ' ')} • Rate: ${neg.currentQuote.toFixed(2)}</p>
                     </div>
                   </div>
                 </div>
@@ -121,17 +163,38 @@ export const BrokerNegotiations = () => {
           <div className="h-16 px-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-950 shrink-0">
             <div className="flex items-center gap-3">
               <Avatar className="h-10 w-10">
-                <AvatarFallback className="bg-blue-100 text-blue-700 font-semibold text-[14px]">C</AvatarFallback>
+                <AvatarFallback className="bg-blue-100 text-blue-700 font-semibold text-[14px]">
+                  {activeNegotiation.charteringUser?.name?.charAt(0) || 'C'}
+                </AvatarFallback>
               </Avatar>
               <div>
-                <h3 className="text-[16px] font-semibold text-slate-900 dark:text-white leading-tight">Charterer</h3>
+                <h3 className="text-[16px] font-semibold text-slate-900 dark:text-white leading-tight">
+                  {activeNegotiation.charteringUser?.name || 'Chartering Officer'}
+                </h3>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span className="text-[12px] text-slate-500 font-medium">Available</span>
+                  <span className="text-[12px] text-slate-500 font-medium">Active</span>
                   <span className="text-slate-300 dark:text-slate-700 px-1">•</span>
-                  <span className="text-[12px] text-slate-500">{rfq.rfq_id}</span>
+                  <span className="text-[12px] text-slate-500 font-medium text-blue-600 dark:text-blue-400">{rfq.rfqId}</span>
+                  <span className="text-slate-300 dark:text-slate-700 px-1">•</span>
+                  <span className="text-[12px] text-slate-500">{rfq.commodity}</span>
+                  <span className="text-slate-300 dark:text-slate-700 px-1">•</span>
+                  <span className="text-[12px] text-slate-500">{rfq.originPort} → {rfq.destinationPort}</span>
                 </div>
               </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20" 
+                title="Delete Negotiation Workspace"
+                onClick={() => setShowDeleteModal(true)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+              <div className="w-px h-6 bg-slate-200 dark:bg-slate-800 mx-1"></div>
+              <Button variant="ghost" size="icon" className="text-slate-500 hover:text-slate-700"><MoreVertical className="h-4 w-4" /></Button>
             </div>
           </div>
           
@@ -239,30 +302,42 @@ export const BrokerNegotiations = () => {
                   <div className="bg-amber-500/20 text-amber-300 border-amber-500/30 text-[11px] font-bold px-2 py-1 rounded uppercase tracking-wider border">
                     {activeNegotiation.status.replace('_', ' ')}
                   </div>
-                  <span className="text-[13px] text-slate-400">#{rfq.rfq_id}</span>
+                  <span className="text-[13px] text-slate-400">#{rfq.rfqId}</span>
                 </div>
-                <h4 className="text-[18px] font-semibold mb-1">{quote.notes || quote.vessel_id}</h4>
-                <p className="text-[13px] text-slate-400">{rfq.vessel_class} • {rfq.cargo_quantity} MT</p>
+                <h4 className="text-[18px] font-semibold mb-1">{(() => {
+                  try {
+                    return JSON.parse(quote.notes).notes || quote.vessel?.vesselName;
+                  } catch (e) {
+                    return quote.notes || quote.vessel?.vesselName;
+                  }
+                })()}</h4>
+                <p className="text-[13px] text-slate-400">{rfq.vesselClass} • {rfq.cargoQuantity} MT</p>
               </div>
               
               <CardContent className="p-0">
                 <div className="p-5 border-b border-slate-100 dark:border-slate-800 space-y-4 bg-white dark:bg-slate-950">
                   <div className="flex justify-between items-center">
-                    <span className="text-[13px] text-slate-500 font-medium">Original Offer</span>
-                    <span className="text-[14px] font-semibold text-slate-400 line-through">${activeNegotiation.original_quote.toFixed(2)} / MT</span>
+                    <span className="text-[13px] text-slate-500 font-medium">Original Quote</span>
+                    <span className="text-[14px] font-semibold text-slate-400 line-through">${activeNegotiation.originalQuote.toFixed(2)} / MT</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-[13px] text-slate-500 font-medium">Demurrage</span>
-                    <span className="text-[14px] font-semibold text-slate-700 dark:text-slate-300">${quote.demurrage_rate?.toLocaleString() ?? 20000} / Day</span>
+                    <span className="text-[13px] text-slate-500 font-medium">Final Quote</span>
+                    <span className="text-[14px] font-semibold text-slate-700 dark:text-slate-300">
+                      {activeNegotiation.finalQuote ? `$${activeNegotiation.finalQuote.toFixed(2)} / MT` : 'Pending'}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-[13px] text-slate-500 font-medium">Detention</span>
-                    <span className="text-[14px] font-semibold text-slate-700 dark:text-slate-300">${quote.detention_value?.toLocaleString() ?? 15000} / Day</span>
+                    <span className="text-[13px] text-slate-500 font-medium">Vessel</span>
+                    <span className="text-[14px] font-semibold text-slate-700 dark:text-slate-300">{quote.vessel?.vesselName || 'Unknown'}</span>
                   </div>
-                  
+                  <div className="flex justify-between items-center">
+                    <span className="text-[13px] text-slate-500 font-medium">Broker Company</span>
+                    <span className="text-[14px] font-semibold text-slate-700 dark:text-slate-300">{quote.broker?.companyName || 'Unknown'}</span>
+                  </div>
+
                   <div className="flex justify-between items-center p-3 bg-blue-50 dark:bg-blue-900/10 rounded-lg border border-blue-100 dark:border-blue-900/30 mt-4">
-                    <span className="text-[13px] font-bold text-blue-700 dark:text-blue-400">Current Position</span>
-                    <span className="text-[18px] font-bold text-blue-700 dark:text-blue-400">${activeNegotiation.current_quote.toFixed(2)} / MT</span>
+                    <span className="text-[13px] font-bold text-blue-700 dark:text-blue-400">Current Quote</span>
+                    <span className="text-[18px] font-bold text-blue-700 dark:text-blue-400">${activeNegotiation.currentQuote.toFixed(2)} / MT</span>
                   </div>
                 </div>
 
@@ -282,6 +357,41 @@ export const BrokerNegotiations = () => {
           </div>
         </div>
       </div>
+
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl w-full max-w-md p-6 relative overflow-hidden">
+            <div className="absolute top-0 left-0 w-full h-1 bg-red-500" />
+            <div className="flex items-center gap-4 mb-4">
+              <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+                <Trash2 className="h-6 w-6 text-red-600 dark:text-red-400" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">Delete Negotiation Workspace?</h3>
+            </div>
+            <p className="text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
+              This will permanently delete the negotiation conversation, all chat messages, notifications, and audit entries related to this negotiation. The quotation will remain available so a new negotiation can be started later.
+            </p>
+            <div className="flex justify-end gap-3">
+              <Button 
+                variant="outline" 
+                onClick={() => setShowDeleteModal(false)}
+                disabled={isDeleting}
+                className="font-medium"
+              >
+                Cancel
+              </Button>
+              <Button 
+                onClick={handleDeleteWorkspace}
+                disabled={isDeleting}
+                className="bg-red-600 hover:bg-red-700 text-white font-semibold flex items-center gap-2"
+              >
+                {isDeleting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Delete Workspace
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

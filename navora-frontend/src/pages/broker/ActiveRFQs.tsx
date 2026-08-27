@@ -43,11 +43,27 @@ export const ActiveRFQs = () => {
           { 
             header: 'Action', 
             accessorKey: 'id', 
-            cell: (item: any) => (
-              <Button size="sm" onClick={() => navigate('/broker/quotation', { state: { rfqId: item.id } })} className="bg-slate-900 hover:bg-slate-800 text-white dark:bg-white dark:text-slate-900">
-                Submit Quote
-              </Button>
-            )
+            cell: (item: any) => {
+              if (item.negotiation_id) {
+                return (
+                  <Button size="sm" onClick={() => navigate(`/broker/negotiations/${item.negotiation_id}`)} className="bg-blue-600 hover:bg-blue-700 text-white font-semibold">
+                    Negotiate
+                  </Button>
+                );
+              } else if (item.quotation_id) {
+                return (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 whitespace-nowrap">
+                    Awaiting Chartering
+                  </span>
+                );
+              } else {
+                return (
+                  <Button size="sm" onClick={() => navigate('/broker/quotation', { state: { rfqId: item.id } })} className="bg-slate-900 hover:bg-slate-800 text-white dark:bg-white dark:text-slate-900">
+                    Submit Quote
+                  </Button>
+                );
+              }
+            }
           },
         ]}
       />

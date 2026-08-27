@@ -13,53 +13,9 @@ import { tenderApi } from '@/api/tenderApi';
 import { voyageApi } from '@/api/voyageApi';
 import { notificationApi } from '@/api/notificationApi';
 import { auditApi } from '@/api/auditApi';
-
-// ==========================================
-// DEMO SEED DATA
-// ==========================================
-
-export const demoUsers: User[] = [
-  { id: 'u1', name: 'Procurement Head', email: 'procurement@demo.com', role: 'PROCUREMENT_HEAD', status: 'ACTIVE', created_at: new Date().toISOString() },
-  { id: 'u2', name: 'Chartering Officer', email: 'chartering@demo.com', role: 'CHARTERING_OFFICER', status: 'ACTIVE', created_at: new Date().toISOString() },
-  { id: 'u3', name: 'Tender Committee', email: 'committee@demo.com', role: 'TENDER_COMMITTEE', status: 'ACTIVE', created_at: new Date().toISOString() },
-  { id: 'u4', name: 'Port Operations', email: 'port@demo.com', role: 'PORT_OPERATIONS', status: 'ACTIVE', created_at: new Date().toISOString() },
-  // Brokers log in as these users
-  { id: 'b1', name: 'Oceanic Shipping', email: 'oceanic@broker.demo', role: 'SHIPBROKER', status: 'ACTIVE', created_at: new Date().toISOString() },
-  { id: 'b2', name: 'Global Marine', email: 'global@broker.demo', role: 'SHIPBROKER', status: 'ACTIVE', created_at: new Date().toISOString() },
-  { id: 'b3', name: 'BlueWave Brokers', email: 'bluewave@broker.demo', role: 'SHIPBROKER', status: 'ACTIVE', created_at: new Date().toISOString() },
-];
-
-const demoBrokers: Broker[] = [
-  { id: 'b1', company_name: 'Oceanic Shipping', contact_name: 'John Doe', email: 'oceanic@broker.demo', phone: '+123456789', status: 'ACTIVE' },
-  { id: 'b2', company_name: 'Global Marine', contact_name: 'Jane Smith', email: 'global@broker.demo', phone: '+987654321', status: 'ACTIVE' },
-  { id: 'b3', company_name: 'BlueWave Brokers', contact_name: 'Bob Johnson', email: 'bluewave@broker.demo', phone: '+112233445', status: 'ACTIVE' },
-];
-
-const demoVessels: Vessel[] = [
-  { id: 'v1', vessel_name: 'MV Eastern Star', imo_number: 'IMO9123456', vessel_type: 'Bulk Carrier', dwt: 45000, loa: 180, beam: 30, draft: 10, vessel_age: 5, service_speed: 14, availability_status: 'AVAILABLE', broker_id: 'b1' },
-  { id: 'v2', vessel_name: 'MV Pacific Dawn', imo_number: 'IMO9234567', vessel_type: 'Bulk Carrier', dwt: 50000, loa: 190, beam: 32, draft: 11, vessel_age: 4, service_speed: 14.5, availability_status: 'AVAILABLE', broker_id: 'b2' },
-  { id: 'v3', vessel_name: 'MV Ocean Crest', imo_number: 'IMO9345678', vessel_type: 'Bulk Carrier', dwt: 48000, loa: 185, beam: 31, draft: 10.5, vessel_age: 3, service_speed: 15, availability_status: 'AVAILABLE', broker_id: 'b3' },
-];
-
-const initialPR: ProcurementRequest = {
-  id: 'pr-1',
-  request_id: 'PR-2026-001',
-  created_by: 'u1',
-  commodity: 'Specialized Coal',
-  cargo_quantity: 10000,
-  unit: 'MT',
-  origin_country: 'Australia',
-  origin_port: 'Gladstone',
-  destination_port: 'JNPT',
-  destination_state: 'Maharashtra',
-  required_delivery_date: '2026-09-17',
-  procurement_type: 'SPOT',
-  ml_recommendation: 'SPOT',
-  ml_confidence: 92,
-  status: 'SUBMITTED', // As requested: ONLY at SUBMITTED
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-};
+import { userApi } from '@/api/userApi';
+import { vesselApi } from '@/api/vesselApi';
+import { brokerApi } from '@/api/brokerApi';
 
 // ==========================================
 // STORE INTERFACE
@@ -79,10 +35,17 @@ interface AppState {
   notifications: Notification[];
   auditLogs: AuditLog[];
   
+  // Dedicated Broker Data
+  brokerDashboardQuotes: any[];
+  brokerDashboardContracts: any[];
+  brokerDashboardNegotiations: any[];
+  
   // Base Actions
-  resetDemo: () => void;
+  fetchUsers: () => Promise<void>;
+  fetchBrokers: () => Promise<void>;
+  fetchVessels: () => Promise<void>;
   addAuditLog: (action: string, entity_type: string, entity_id: string, performed_by: User, old_status?: string, new_status?: string, metadata?: any) => void;
-  addNotification: (user_id: string, role: string, type: any, title: string, message: string, entity_type: string, entity_id: string) => Promise<void>;
+  addNotification: (user_id: string, role: any, type: any, title: string, message: string, entity_type: string, entity_id: string) => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
   fetchNotifications: () => Promise<void>;
   fetchAuditLogs: () => Promise<void>;
@@ -100,7 +63,10 @@ interface AppState {
   
   // Broker Actions
   fetchQuotations: () => Promise<void>;
-  submitQuotation: (data: Partial<BrokerQuotation>, user: User) => Promise<void>;
+  fetchBrokerQuotations: () => Promise<void>;
+  fetchBrokerContracts: () => Promise<void>;
+  fetchBrokerNegotiations: () => Promise<void>;
+  submitQuotation: (data: Partial<BrokerQuotation>, user: User) => Promise<any>;
   
   // Evaluation & Negotiation Actions
   fetchNegotiations: () => Promise<void>;
@@ -109,6 +75,7 @@ interface AppState {
   startNegotiation: (rfq_id: string, quote_id: string, user: User) => Promise<void>;
   addNegotiationMessage: (negotiationId: string, message: string, sender: User, proposedRate?: number) => Promise<void>;
   updateNegotiationStatus: (id: string, status: NegotiationStatus, user: User, finalRate?: number) => Promise<void>;
+  deleteNegotiation: (id: string, user: User) => Promise<void>;
   
   // Tender Actions
   fetchTenders: () => Promise<void>;
@@ -132,9 +99,9 @@ interface AppState {
 // ==========================================
 
 export const useAppStore = create<AppState>((set, get) => ({
-  users: [], // We will fetch from backend eventually, empty for now except what we have in demoUsers if needed. Wait, keeping demoUsers for other screens until we integrate them fully.
-  brokers: demoBrokers,
-  vessels: demoVessels,
+  users: [],
+  brokers: [],
+  vessels: [],
   
   procurementRequests: [],
   rfqs: [],
@@ -145,6 +112,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   voyages: [],
   notifications: [],
   auditLogs: [],
+  brokerDashboardQuotes: [],
+  brokerDashboardContracts: [],
+  brokerDashboardNegotiations: [],
   
   fetchAllData: async () => {
     await Promise.all([
@@ -155,22 +125,62 @@ export const useAppStore = create<AppState>((set, get) => ({
       get().fetchTenders(),
       get().fetchVoyages(),
       get().fetchNotifications(),
-      get().fetchAuditLogs()
+      get().fetchAuditLogs(),
+      get().fetchBrokerQuotations(),
+      get().fetchBrokerContracts(),
+      get().fetchBrokerNegotiations(),
+      get().fetchUsers(),
+      get().fetchBrokers(),
+      get().fetchVessels()
     ]);
   },
 
-  resetDemo: () => {
-    set({
-      procurementRequests: [{ ...initialPR, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }],
-      rfqs: [],
-      brokerQuotations: [],
-      negotiations: [],
-      negotiationMessages: [],
-      tenders: [],
-      voyages: [],
-      notifications: [],
-      auditLogs: [],
-    });
+  fetchUsers: async () => {
+    try {
+      const response = await userApi.getAll();
+      if (response.success) {
+        set({ users: response.data });
+      }
+    } catch (error) {
+      console.error('Failed to fetch users:', error);
+    }
+  },
+
+  fetchBrokers: async () => {
+    try {
+      const response = await brokerApi.getAll();
+      if (response.success) {
+        const mapped = response.data.map((b: any) => ({
+          ...b,
+          company_name: b.companyName,
+          contact_name: b.contactName
+        }));
+        set({ brokers: mapped });
+      }
+    } catch (error) {
+      console.error('Failed to fetch brokers:', error);
+    }
+  },
+
+  fetchVessels: async () => {
+    try {
+      const response = await vesselApi.getAll();
+      if (response.success) {
+        const mapped = response.data.map((v: any) => ({
+          ...v,
+          vessel_name: v.vesselName,
+          imo_number: v.imoNumber,
+          vessel_type: v.vesselType,
+          vessel_age: v.vesselAge,
+          service_speed: v.serviceSpeed,
+          availability_status: v.availabilityStatus,
+          broker_id: v.brokerId
+        }));
+        set({ vessels: mapped });
+      }
+    } catch (error) {
+      console.error('Failed to fetch vessels:', error);
+    }
   },
 
   addAuditLog: (action, entity_type, entity_id, performed_by, old_status, new_status, metadata) => {
@@ -221,13 +231,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   addNotification: async (user_id, role, type, title, message, entity_type, entity_id) => {
     try {
       await notificationApi.create({
-        userId: user_id,
+        user_id: user_id,
         role,
         type,
         title,
         message,
-        entityType: entity_type,
-        entityId: entity_id
+        entity_type: entity_type,
+        entity_id: entity_id
       });
       await get().fetchNotifications();
     } catch (error) {
@@ -330,6 +340,10 @@ export const useAppStore = create<AppState>((set, get) => ({
           submission_deadline: r.submissionDeadline,
           target_rate: r.targetRate,
           special_conditions: r.specialConditions,
+          quotation_id: r.quotationId,
+          quotation_status: r.quotationStatus,
+          negotiation_id: r.negotiationId,
+          negotiation_status: r.negotiationStatus,
           published_at: r.publishedAt,
           created_at: r.createdAt,
           updated_at: r.updatedAt
@@ -448,8 +462,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         vessel_name: data.vessel_name,
         imo_number: data.imo_number,
         dwt: data.dwt,
-        loa: data.loa,
-        draft: data.draft,
+        loa: (data as any).loa,
+        draft: (data as any).draft,
         quoted_rate: data.quoted_rate,
         laycan_start: data.laycan_start,
         laycan_end: data.laycan_end,
@@ -459,11 +473,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       const response = await quotationApi.create(backendData);
       if (response.success) {
         await get().fetchQuotations();
+        await get().fetchBrokerQuotations(); // Sync immediately
         await get().fetchProcurementRequests();
+        await get().fetchRFQs();
         addNotification('ALL', 'CHARTERING_OFFICER', 'INFO', 'New Quotation', `Received quotation for RFQ.`, 'RFQ', data.rfq_id!);
+        return response; // Return the full response containing quotation and negotiation
       }
     } catch (error) {
       console.error('Failed to submit quotation:', error);
+      throw error;
     }
   },
 
@@ -498,6 +516,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (response.success) {
         await get().fetchNegotiations();
         await get().fetchQuotations();
+        await get().fetchBrokerNegotiations(); // Sync immediately
+        
+        // Ensure Chartering Dashboard data is also live immediately
+        await get().fetchProcurementRequests();
+        await get().fetchRFQs();
+
         addNotification('ALL', 'SHIPBROKER', 'ACTION_REQUIRED', 'Negotiation Started', `A new negotiation has started for RFQ ${rfq_id}.`, 'Negotiation', response.data.id);
       }
     } catch (error) {
@@ -522,7 +546,9 @@ export const useAppStore = create<AppState>((set, get) => ({
           savings_per_mt: n.savingsPerMt,
           total_savings: n.totalSavings,
           created_at: n.createdAt,
-          completed_at: n.completedAt
+          completed_at: n.completedAt,
+          brokerQuotation: n.brokerQuotation,
+          rfq: n.rfq
         }));
         
         const mappedMessages = response.data.flatMap((n: any) => 
@@ -554,6 +580,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       
       if (response.success) {
         await get().fetchNegotiations();
+        await get().fetchBrokerNegotiations(); // Sync
         const targetRole = sender.role === 'SHIPBROKER' ? 'CHARTERING_OFFICER' : 'SHIPBROKER';
         addNotification('ALL', targetRole, 'INFO', 'New Negotiation Message', `New message received regarding a quotation.`, 'Negotiation', negotiationId);
       }
@@ -567,9 +594,24 @@ export const useAppStore = create<AppState>((set, get) => ({
       const response = await negotiationApi.updateStatus(id, { status, final_quote: finalRate });
       if (response.success) {
         await get().fetchNegotiations();
+        await get().fetchBrokerNegotiations(); // Sync
       }
     } catch (error) {
       console.error('Failed to update negotiation status:', error);
+    }
+  },
+
+  deleteNegotiation: async (id, user) => {
+    try {
+      const response = await negotiationApi.delete(id);
+      if (response.success) {
+        await get().fetchNegotiations();
+        await get().fetchQuotations();
+        await get().fetchNotifications();
+      }
+    } catch (error) {
+      console.error('Failed to delete negotiation:', error);
+      throw error;
     }
   },
 
@@ -595,7 +637,11 @@ export const useAppStore = create<AppState>((set, get) => ({
           submitted_for_approval_at: t.submittedForApprovalAt,
           approved_at: t.approvedAt,
           approved_by: t.approvedBy,
-          rejection_reason: t.rejectionReason
+          rejection_reason: t.rejectionReason,
+          rfq: t.rfq,
+          broker: t.broker,
+          brokerQuotation: t.brokerQuotation,
+          vessel: t.vessel
         }));
         set({ tenders: mapped });
       }
@@ -687,7 +733,10 @@ export const useAppStore = create<AppState>((set, get) => ({
           vessel_compatibility: v.vesselCompatibility,
           cargo_delivery_status: v.cargoDeliveryStatus,
           voyage_status: v.voyageStatus,
-          completed_at: v.completedAt
+          completed_at: v.completedAt,
+          tender: v.tender,
+          procurementRequest: v.procurementRequest,
+          vessel: v.vessel
         }));
         set({ voyages: mapped });
       }
@@ -743,6 +792,39 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch (error) {
       console.error('Failed to complete voyage:', error);
+    }
+  },
+
+  fetchBrokerQuotations: async () => {
+    try {
+      const response = await brokerApi.getQuotations();
+      if (response.success) {
+        set({ brokerDashboardQuotes: response.data });
+      }
+    } catch (error) {
+      console.error('Failed to fetch broker quotations:', error);
+    }
+  },
+
+  fetchBrokerContracts: async () => {
+    try {
+      const response = await brokerApi.getContracts();
+      if (response.success) {
+        set({ brokerDashboardContracts: response.data });
+      }
+    } catch (error) {
+      console.error('Failed to fetch broker contracts:', error);
+    }
+  },
+
+  fetchBrokerNegotiations: async () => {
+    try {
+      const response = await brokerApi.getNegotiations();
+      if (response.success) {
+        set({ brokerDashboardNegotiations: response.data });
+      }
+    } catch (error) {
+      console.error('Failed to fetch broker negotiations:', error);
     }
   },
 }));

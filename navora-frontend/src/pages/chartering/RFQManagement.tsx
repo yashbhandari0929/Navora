@@ -36,7 +36,7 @@ const rfqSchema = z.object({
 });
 
 export const RFQManagement = () => {
-  const { procurementRequests, createRFQ, publishRFQ } = useAppStore();
+  const { procurementRequests, rfqs, createRFQ, publishRFQ } = useAppStore();
   const { user } = useAuthStore();
   const [isPublished, setIsPublished] = useState(false);
   
@@ -72,14 +72,14 @@ export const RFQManagement = () => {
     }
   }, [watchPrId, procurementRequests, form]);
 
-  const onSubmit = (values: z.infer<typeof rfqSchema>) => {
+  const onSubmit = async (values: z.infer<typeof rfqSchema>) => {
     if (!user) return;
     
     // Check if RFQ already exists for this PR (avoid duplicate draft)
-    const existingRfq = useAppStore.getState().rfqs.find(r => r.procurement_request_id === values.prId && r.status === 'DRAFT');
+    const existingRfq = rfqs.find(r => r.procurement_request_id === values.prId && r.status === 'DRAFT');
     
     if (!existingRfq) {
-      createRFQ({
+      await createRFQ({
         procurement_request_id: values.prId,
         commodity: values.commodity,
         cargo_quantity: Number(values.quantity),
@@ -90,14 +90,12 @@ export const RFQManagement = () => {
       }, user);
     }
     
-    setTimeout(() => {
-      const rfq = useAppStore.getState().rfqs.find(r => r.procurement_request_id === values.prId);
-      if (rfq) {
-        publishRFQ(rfq.id, user);
-        setIsPublished(true);
-        setTimeout(() => setIsPublished(false), 3000);
-      }
-    }, 0);
+    const rfq = rfqs.find(r => r.procurement_request_id === values.prId);
+    if (rfq) {
+      await publishRFQ(rfq.id, user);
+      setIsPublished(true);
+      setTimeout(() => setIsPublished(false), 3000);
+    }
   };
 
   return (

@@ -29,7 +29,7 @@ apiClient.interceptors.response.use(
       // Clear token and redirect to login if unauthorized
       localStorage.removeItem('nav_token');
       localStorage.removeItem('nav_user');
-      window.location.href = '/login';
+      window.location.href = '/auth/login';
     }
     return Promise.reject(error);
   }

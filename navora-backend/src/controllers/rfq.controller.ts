@@ -22,17 +22,51 @@ export const getRFQs = async (req: Request, res: Response): Promise<void> => {
 export const getActiveRFQs = async (req: Request, res: Response): Promise<void> => {
   try {
     const { status } = req.query;
+    const userId = req.user?.userId;
+    const userRole = req.user?.role;
+    
+    let brokerId: string | null = null;
+    if (userRole === 'SHIPBROKER' && userId) {
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (user) {
+        const broker = await prisma.broker.findUnique({ where: { email: user.email } });
+        if (broker) brokerId = broker.id;
+      }
+    }
+
     const queryOptions: any = {
       where: { status: (status as string) || 'PUBLISHED' },
       orderBy: { publishedAt: 'desc' },
-      include: { procurementRequest: true }
+      include: { 
+        procurementRequest: true,
+        brokerQuotations: brokerId ? {
+          where: { brokerId },
+          include: { negotiations: true }
+        } : false
+      }
     };
 
     const rfqs = await prisma.rFQ.findMany(queryOptions);
 
+    let transformedRFQs = rfqs;
+    if (brokerId) {
+      transformedRFQs = rfqs.map((rfq: any) => {
+        const quote = rfq.brokerQuotations && rfq.brokerQuotations.length > 0 ? rfq.brokerQuotations[0] : null;
+        const negotiation = quote && quote.negotiations && quote.negotiations.length > 0 ? quote.negotiations[0] : null;
+        return {
+          ...rfq,
+          quotationId: quote ? quote.id : null,
+          quotationStatus: quote ? quote.status : null,
+          negotiationId: negotiation ? negotiation.id : null,
+          negotiationStatus: negotiation ? negotiation.status : null,
+          brokerQuotations: undefined
+        };
+      });
+    }
+
     res.json({
       success: true,
-      data: rfqs
+      data: transformedRFQs
     });
   } catch (error) {
     console.error('Failed to get active RFQs:', error);
@@ -62,6 +96,24 @@ export const getRFQById = async (req: Request, res: Response): Promise<void> => 
   } catch (error) {
     console.error('Failed to get RFQ:', error);
     res.status(500).json({ success: false, error: { message: 'Failed to fetch RFQ' } });
+  }
+};
+
+export const getRFQQuotes = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = req.params.id as string;
+    const quotes = await prisma.brokerQuotation.findMany({
+      where: { rfqId: id },
+      include: {
+        broker: true,
+        vessel: true
+      },
+      orderBy: { quotedRate: 'asc' }
+    });
+    res.json({ success: true, data: quotes });
+  } catch (error) {
+    console.error('Failed to fetch RFQ quotes:', error);
+    res.status(500).json({ success: false, error: { message: 'Failed to fetch RFQ quotes' } });
   }
 };
 

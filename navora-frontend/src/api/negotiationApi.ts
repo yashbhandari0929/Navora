@@ -16,5 +16,9 @@ export const negotiationApi = {
   updateStatus: async (id: string, data: any) => {
     const response = await apiClient.patch(`/negotiations/${id}/status`, data);
     return response.data;
+  },
+  delete: async (id: string) => {
+    const response = await apiClient.delete(`/negotiations/${id}`);
+    return response.data;
   }
 };

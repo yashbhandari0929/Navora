@@ -36,6 +36,21 @@ export const VoyageClearance = () => {
     }
   };
 
+  const formattedVoyages = voyages.map(v => {
+    const rate = v.tender?.finalNegotiatedRate || v.tender?.initialRate || 0;
+    return {
+      id: v.id,
+      voyageId: v.id.substring(0,8).toUpperCase(),
+      rfq: v.tender?.rfq?.rfqId || 'N/A',
+      broker: v.tender?.broker?.companyName || 'N/A',
+      vessel_name: v.vessel_name || v.vessel?.vesselName || 'N/A',
+      route: `${v.origin_port || 'N/A'} - ${v.destination_port || 'N/A'}`,
+      cargo_quantity: v.cargo_quantity,
+      freight: `$${rate.toFixed(2)}`,
+      voyage_status: v.voyage_status
+    };
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader 
@@ -45,12 +60,16 @@ export const VoyageClearance = () => {
       />
 
       <DataTable 
-        data={voyages} 
+        data={formattedVoyages} 
         columns={[
-          { header: 'Vessel', accessorKey: 'vessel_name', cell: (item: any) => <span className="font-medium text-slate-900 dark:text-white">{item.vessel_name}</span> },
-          { header: 'Destination', accessorKey: 'destination_port' },
+          { header: 'Fixture ID', accessorKey: 'voyageId', cell: (item: any) => <span className="font-medium text-slate-900 dark:text-white">{item.voyageId}</span> },
+          { header: 'RFQ', accessorKey: 'rfq' },
+          { header: 'Broker', accessorKey: 'broker' },
+          { header: 'Vessel', accessorKey: 'vessel_name' },
+          { header: 'Route', accessorKey: 'route' },
           { header: 'Cargo (MT)', accessorKey: 'cargo_quantity' },
-          { header: 'Clearance Status', accessorKey: 'voyage_status', cell: (item: any) => <StatusBadge status={item.voyage_status} /> },
+          { header: 'Freight', accessorKey: 'freight', cell: (item: any) => <span className="font-semibold text-blue-600 dark:text-blue-400">{item.freight}</span> },
+          { header: 'Status', accessorKey: 'voyage_status', cell: (item: any) => <StatusBadge status={item.voyage_status} /> },
           { 
             header: 'Action', 
             accessorKey: 'action', 

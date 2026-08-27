@@ -11,20 +11,23 @@ export const TenderComparison = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuthStore();
-  const { tenders, rfqs, brokerQuotations, negotiations, approveTender, rejectTender } = useAppStore();
+  const { tenders, brokerQuotations, rfqs, approveTender, rejectTender } = useAppStore();
 
   const tenderId = location.state?.tenderId;
   const tender = tenders.find(t => t.id === tenderId);
-  const negotiation = tender ? negotiations.find(n => n.id === tender.negotiation_id) : null;
-  const rfq = negotiation ? rfqs.find(r => r.id === negotiation.rfq_id) : null;
-  const quote = negotiation ? brokerQuotations.find(q => q.id === negotiation.quote_id) : null;
+  const rfq = tender ? tender.rfq : null;
+  const selectedQuote = tender ? tender.brokerQuotation : null;
 
-  if (!tender || !rfq || !quote || !negotiation) {
+  if (!tender || !rfq || !selectedQuote) {
     return <div className="p-8 text-center text-slate-500">Tender not found.</div>;
   }
 
-  const mlBenchmark = 27.80; // Dummy benchmark
-  const savings = (mlBenchmark - negotiation.current_quote) * rfq.cargo_quantity;
+  // Find all other quotes for this RFQ to compare against
+  const allQuotesForRfq = brokerQuotations.filter(q => q.rfq_id === rfq.rfqId);
+
+  const mlBenchmark = tender.ml_benchmark_rate || 0; // Backend provided
+  const currentRate = tender.final_negotiated_rate || tender.initial_rate || 0;
+  const savings = tender.total_savings || 0;
 
   const handleApprove = () => {
     if (!user) return;
@@ -42,7 +45,7 @@ export const TenderComparison = () => {
     <div className="space-y-8 max-w-[1200px] mx-auto">
       <PageHeader 
         title="Tender Comparison" 
-        description={`Compare finalized quotations for ${rfq.rfq_id} and approve the final fixture.`}
+        description={`Compare finalized quotations for ${rfq.rfqId} and approve the final fixture.`}
         breadcrumbs={[{ label: 'Tender Committee' }, { label: 'Approval Queue' }, { label: 'Comparison' }]}
         action={
           <div className="flex gap-3">
@@ -61,150 +64,98 @@ export const TenderComparison = () => {
           </div>
           <div>
             <div className="flex items-center gap-3 mb-2">
-              <h3 className="text-[20px] font-semibold text-white tracking-tight">AI Recommendation: {quote.broker_id}</h3>
+              <h3 className="text-[20px] font-semibold text-white tracking-tight">AI Recommendation: {tender.broker?.companyName || 'Unknown Broker'}</h3>
               <span className="bg-blue-600 text-white text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-widest">Top Pick</span>
             </div>
             <p className="text-slate-300 max-w-3xl text-[14px] leading-relaxed font-medium">
-              Based on the ML benchmark (${mlBenchmark.toFixed(2)}/MT), {quote.broker_id}'s negotiated rate of ${negotiation.current_quote.toFixed(2)}/MT yields <strong className="text-white">${Math.abs(savings).toLocaleString()} in savings</strong>. 
-              Vessel {quote.notes || quote.vessel_id} ({rfq.vessel_class}) is 100% compatible with port draft limits. Historical broker reliability is 9.2/10.
+              Based on the ML benchmark (${mlBenchmark.toFixed(2)}/MT), {tender.broker?.companyName}'s negotiated rate of ${currentRate.toFixed(2)}/MT yields <strong className="text-white">${Math.abs(savings).toLocaleString()} in savings</strong>. 
+              Vessel {tender.vessel?.vesselName || 'Unknown'} is compatible with port draft limits.
             </p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Option A (Recommended) */}
-        <Card className="border-[2px] border-blue-600 shadow-xl relative overflow-hidden bg-white dark:bg-slate-950 transition-200 hover-lift transform scale-[1.02] z-10">
-          <div className="absolute top-0 inset-x-0 h-1.5 bg-blue-600" />
-          <div className="absolute top-1.5 right-4 bg-blue-600 text-white text-[10px] font-bold px-3 py-1 rounded-b-lg uppercase tracking-widest shadow-sm">
-            Recommended
-          </div>
-          <CardHeader className="bg-blue-50/30 dark:bg-blue-900/5 p-6 pb-4">
-            <CardTitle className="text-[18px] font-bold flex justify-between items-center text-slate-900 dark:text-white pt-2">
-              {quote.broker_id}
-            </CardTitle>
-            <div className="mt-4">
-              <span className="text-[28px] font-bold tracking-tight text-blue-700 dark:text-blue-400">${negotiation.current_quote.toFixed(2)}</span>
-              <span className="text-[14px] font-medium text-slate-500"> / MT</span>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-5 p-6 border-t border-slate-100 dark:border-slate-800">
-            <div className="space-y-1 text-[14px]">
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 pb-3">
-                <span className="text-slate-500 font-medium">Vessel</span>
-                <span className="font-semibold text-slate-900 dark:text-white">{quote.notes || quote.vessel_id}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Class</span>
-                <span className="font-semibold text-slate-900 dark:text-white">{rfq.vessel_class}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Laycan</span>
-                <span className="font-semibold text-slate-900 dark:text-white">{quote.laycan_start} - {quote.laycan_end}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Compatibility Risk</span>
-                <span className="font-bold text-emerald-600 flex items-center gap-1.5 bg-emerald-50 px-2 py-0.5 rounded"><CheckCircle2 className="w-3.5 h-3.5" /> Low</span>
-              </div>
-              <div className="flex justify-between pt-3">
-                <span className="text-slate-500 font-medium">Savings vs BM</span>
-                <span className={`font-bold flex items-center gap-1 ${savings >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                  <TrendingDown className="w-4 h-4" /> ${Math.abs(savings).toLocaleString()}
-                </span>
-              </div>
-            </div>
-          </CardContent>
-          <CardFooter className="bg-slate-50 dark:bg-slate-900/50 flex justify-between gap-3 p-6 border-t border-slate-100 dark:border-slate-800">
-            <Button onClick={handleReject} variant="outline" className="flex-1 h-11 text-[14px] font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200">
-              <XCircle className="w-4 h-4 mr-2" /> Reject
-            </Button>
-            <Button onClick={handleApprove} className="flex-1 h-11 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/20">
-              <CheckCircle2 className="w-4 h-4 mr-2" /> Approve
-            </Button>
-          </CardFooter>
-        </Card>
+      {allQuotesForRfq.length === 0 ? (
+         <div className="p-8 text-center text-slate-500">No comparison quotations available for this RFQ.</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {allQuotesForRfq.map((quote) => {
+            const isSelected = quote.id === selectedQuote.id;
+            // Best effort to find negotiation rate, otherwise fallback to quoted rate
+            const neg = quote.negotiations && quote.negotiations.length > 0 ? quote.negotiations[0] : null;
+            const quoteRate = neg?.currentQuote || neg?.finalQuote || quote.quoted_rate;
+            const quoteSavings = (mlBenchmark - quoteRate) * rfq.cargoQuantity;
 
-        {/* Option B */}
-        <Card className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm transition-200 hover-lift relative opacity-95">
-          <CardHeader className="p-6 pb-4">
-            <CardTitle className="text-[18px] font-semibold flex justify-between items-center text-slate-700 dark:text-slate-200 pt-2">
-              Alternative Broker A
-            </CardTitle>
-            <div className="mt-4">
-              <span className="text-[28px] font-bold tracking-tight text-slate-700 dark:text-slate-300">${(negotiation.current_quote + 0.50).toFixed(2)}</span>
-              <span className="text-[14px] font-medium text-slate-500"> / MT</span>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-5 p-6 border-t border-slate-100 dark:border-slate-800">
-            <div className="space-y-1 text-[14px]">
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 pb-3">
-                <span className="text-slate-500 font-medium">Vessel</span>
-                <span className="font-medium text-slate-700 dark:text-slate-300">MV Dummy Trader</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Class</span>
-                <span className="font-medium text-slate-700 dark:text-slate-300">{rfq.vessel_class}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Laycan</span>
-                <span className="font-medium text-slate-700 dark:text-slate-300">{quote.laycan_start} - {quote.laycan_end}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Compatibility Risk</span>
-                <span className="font-bold text-amber-600 flex items-center gap-1.5 bg-amber-50 px-2 py-0.5 rounded"><AlertCircle className="w-3.5 h-3.5" /> Medium</span>
-              </div>
-              <div className="flex justify-between pt-3">
-                <span className="text-slate-500 font-medium">Savings vs BM</span>
-                <span className="font-bold text-red-600">-${(0.50 * rfq.cargo_quantity).toLocaleString()}</span>
-              </div>
-            </div>
-          </CardContent>
-          <CardFooter className="bg-slate-50 dark:bg-slate-900/50 flex flex-col gap-3 p-6 border-t border-slate-100 dark:border-slate-800">
-            <Button variant="outline" className="w-full h-11 text-[14px] font-medium border-slate-300">Request Revision</Button>
-            <Button variant="secondary" className="w-full h-11 text-[14px] font-medium" disabled>Approve</Button>
-          </CardFooter>
-        </Card>
+            return (
+              <Card key={quote.id} className={`relative overflow-hidden bg-white dark:bg-slate-950 transition-200 shadow-sm ${isSelected ? 'border-[2px] border-blue-600 shadow-xl hover-lift transform scale-[1.02] z-10' : 'border border-slate-200 dark:border-slate-800 hover-lift opacity-95'}`}>
+                {isSelected && (
+                  <>
+                    <div className="absolute top-0 inset-x-0 h-1.5 bg-blue-600" />
+                    <div className="absolute top-1.5 right-4 bg-blue-600 text-white text-[10px] font-bold px-3 py-1 rounded-b-lg uppercase tracking-widest shadow-sm">
+                      Recommended
+                    </div>
+                  </>
+                )}
+                
+                <CardHeader className={isSelected ? "bg-blue-50/30 dark:bg-blue-900/5 p-6 pb-4" : "p-6 pb-4"}>
+                  <CardTitle className="text-[18px] font-bold flex justify-between items-center text-slate-900 dark:text-white pt-2">
+                    {quote.broker_name}
+                  </CardTitle>
+                  <div className="mt-4">
+                    <span className={`text-[28px] font-bold tracking-tight ${isSelected ? 'text-blue-700 dark:text-blue-400' : 'text-slate-700 dark:text-slate-300'}`}>${quoteRate.toFixed(2)}</span>
+                    <span className="text-[14px] font-medium text-slate-500"> / MT</span>
+                  </div>
+                </CardHeader>
 
-        {/* Option C */}
-        <Card className="border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 shadow-sm opacity-70">
-          <CardHeader className="p-6 pb-4">
-            <CardTitle className="text-[18px] font-semibold flex justify-between items-center text-slate-500 pt-2">
-              Alternative Broker B
-            </CardTitle>
-            <div className="mt-4 opacity-70">
-              <span className="text-[28px] font-bold tracking-tight text-slate-500">${(negotiation.current_quote + 1.00).toFixed(2)}</span>
-              <span className="text-[14px] font-medium text-slate-400"> / MT</span>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-5 p-6 border-t border-slate-200 dark:border-slate-800/50">
-            <div className="space-y-1 text-[14px]">
-              <div className="flex justify-between border-b border-slate-200 dark:border-slate-800/50 pb-3">
-                <span className="text-slate-500 font-medium">Vessel</span>
-                <span className="font-medium text-slate-500">MV Star Ocean</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-200 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Class</span>
-                <span className="font-medium text-slate-500">{rfq.vessel_class}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-200 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Laycan</span>
-                <span className="font-medium text-slate-500">{quote.laycan_start} - {quote.laycan_end}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-200 dark:border-slate-800/50 py-3">
-                <span className="text-slate-500 font-medium">Compatibility Risk</span>
-                <span className="font-bold text-red-500 flex items-center gap-1.5"><ShieldAlert className="w-3.5 h-3.5" /> High</span>
-              </div>
-              <div className="flex justify-between pt-3">
-                <span className="text-slate-500 font-medium">Savings vs BM</span>
-                <span className="font-bold text-red-500">-${(1.00 * rfq.cargo_quantity).toLocaleString()}</span>
-              </div>
-            </div>
-          </CardContent>
-          <CardFooter className="bg-slate-100/50 dark:bg-slate-800/30 flex justify-between gap-3 p-6 border-t border-slate-200 dark:border-slate-800">
-            <Button variant="outline" className="w-full h-11 text-[14px] font-medium text-slate-400 cursor-not-allowed" disabled>Rejected</Button>
-          </CardFooter>
-        </Card>
-      </div>
+                <CardContent className="space-y-5 p-6 border-t border-slate-100 dark:border-slate-800">
+                  <div className="space-y-1 text-[14px]">
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 pb-3">
+                      <span className="text-slate-500 font-medium">Vessel</span>
+                      <span className={`font-medium ${isSelected ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-700 dark:text-slate-300'}`}>{quote.vessel_name || quote.vessel_id}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
+                      <span className="text-slate-500 font-medium">Class</span>
+                      <span className={`font-medium ${isSelected ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-700 dark:text-slate-300'}`}>{rfq.vesselClass}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
+                      <span className="text-slate-500 font-medium">Laycan</span>
+                      <span className={`font-medium ${isSelected ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-700 dark:text-slate-300'}`}>{quote.laycan_start} - {quote.laycan_end}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/50 py-3">
+                      <span className="text-slate-500 font-medium">Compatibility Risk</span>
+                      <span className="font-bold text-emerald-600 flex items-center gap-1.5 bg-emerald-50 px-2 py-0.5 rounded"><CheckCircle2 className="w-3.5 h-3.5" /> Low</span>
+                    </div>
+                    <div className="flex justify-between pt-3">
+                      <span className="text-slate-500 font-medium">Savings vs BM</span>
+                      <span className={`font-bold flex items-center gap-1 ${quoteSavings >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                        <TrendingDown className="w-4 h-4" /> ${Math.abs(quoteSavings).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </CardContent>
+
+                <CardFooter className={`${isSelected ? 'bg-slate-50 dark:bg-slate-900/50' : 'bg-slate-50 dark:bg-slate-900/50'} flex justify-between gap-3 p-6 border-t border-slate-100 dark:border-slate-800`}>
+                  {isSelected ? (
+                    <>
+                      <Button onClick={handleReject} variant="outline" className="flex-1 h-11 text-[14px] font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200">
+                        <XCircle className="w-4 h-4 mr-2" /> Reject
+                      </Button>
+                      <Button onClick={handleApprove} className="flex-1 h-11 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/20">
+                        <CheckCircle2 className="w-4 h-4 mr-2" /> Approve
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="outline" className="w-full h-11 text-[14px] font-medium border-slate-300">Request Revision</Button>
+                      <Button variant="secondary" className="w-full h-11 text-[14px] font-medium" disabled>Approve</Button>
+                    </>
+                  )}
+                </CardFooter>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

@@ -38,10 +38,11 @@ type QuotationFormValues = z.infer<typeof quotationSchema>;
 
 export const SubmitQuotation = () => {
   const [submitted, setSubmitted] = useState(false);
+  const [createdNegotiationId, setCreatedNegotiationId] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuthStore();
-  const { submitQuotation, validateQuotation, rfqs, brokerQuotations } = useAppStore();
+  const { submitQuotation, validateQuotation, rfqs, brokerQuotations, brokers } = useAppStore();
   
   const rfqId = location.state?.rfqId;
   const rfq = rfqs.find(r => r.id === rfqId);
@@ -64,44 +65,51 @@ export const SubmitQuotation = () => {
     },
   });
 
-  const onSubmit = (values: QuotationFormValues) => {
+  const onSubmit = async (values: QuotationFormValues) => {
     if (!user || !rfq) return;
-
-    submitQuotation({
-      rfq_id: rfq.id,
-      vessel_name: values.vesselName,
-      imo_number: values.imo,
-      dwt: Number(values.dwt),
-      loa: Number(values.loa),
-      draft: Number(values.draft),
-      quoted_rate: values.freightRate,
-      currency: 'USD',
-      quoted_amount: values.freightRate * rfq.cargo_quantity,
-      laycan_start: new Date(values.eta).toISOString(),
-      laycan_end: new Date(new Date(values.eta).getTime() + 5 * 24 * 60 * 60 * 1000).toISOString(),
-      validity: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-      notes: values.paymentTerms + (values.laycanWindow ? ` | Laycan: ${values.laycanWindow}` : ''),
-      detention_value: values.detentionValue,
-      demurrage_rate: values.demurrageRate,
-      dispatch_rate: values.dispatchRate,
-    }, user);
+    let response;
+    try {
+      response = await (submitQuotation as any)({
+        rfq_id: rfq.id,
+        vessel_name: values.vesselName,
+        imo_number: values.imo,
+        dwt: Number(values.dwt),
+        loa: Number(values.loa),
+        draft: Number(values.draft),
+        quoted_rate: values.freightRate,
+        currency: 'USD',
+        quoted_amount: values.freightRate * rfq.cargo_quantity,
+        laycan_start: new Date(values.eta).toISOString(),
+        laycan_end: new Date(new Date(values.eta).getTime() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+        validity: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+        notes: values.paymentTerms + (values.laycanWindow ? ` | Laycan: ${values.laycanWindow}` : ''),
+        detention_value: values.detentionValue,
+        demurrage_rate: values.demurrageRate,
+        dispatch_rate: values.dispatchRate,
+      }, user);
+      
+      if (response && response.negotiation) {
+        setCreatedNegotiationId(response.negotiation.id);
+      }
+    } catch (e) {
+      console.error(e);
+    }
 
     // Run auto-validation immediately
-    setTimeout(() => {
-      const state = useAppStore.getState();
-      const quote = state.brokerQuotations[state.brokerQuotations.length - 1];
-      if (quote) {
-        // Validation logic based on DWT and Draft
-        const isDraftValid = Number(values.draft) <= 15; // mock port draft limit
-        const isDwtValid = Number(values.dwt) >= rfq.cargo_quantity;
-        
-        if (isDraftValid && isDwtValid) {
-          validateQuotation(quote.id, 'VALIDATED', user);
-        } else {
-          validateQuotation(quote.id, 'REJECTED', user);
-        }
+    const myBroker = brokers.find(b => b.email === user.email);
+    const quote = brokerQuotations.find(q => q.rfq_id === rfq.id && q.broker_id === myBroker?.id);
+    
+    if (quote) {
+      // Validation logic based on DWT and Draft
+      const isDraftValid = Number(values.draft) <= 15;
+      const isDwtValid = Number(values.dwt) >= rfq.cargo_quantity;
+      
+      if (isDraftValid && isDwtValid) {
+        await validateQuotation(quote.id, 'VALIDATED', user);
+      } else {
+        await validateQuotation(quote.id, 'REJECTED', user);
       }
-    }, 100);
+    }
 
     setSubmitted(true);
   };
@@ -134,8 +142,13 @@ export const SubmitQuotation = () => {
                 <CheckCircle2 className="h-8 w-8 text-emerald-600" />
               </div>
               <h3 className="text-[20px] font-semibold text-slate-900 dark:text-white mb-2">Quotation Submitted Successfully</h3>
-              <p className="text-[14px] text-slate-500 max-w-md font-medium">Your offer has been submitted. You can track its status or negotiate in the Negotiation Workspace.</p>
-              <Button className="mt-6 h-11 bg-blue-600 hover:bg-blue-700 text-white font-medium" onClick={() => navigate('/broker/dashboard')}>Return to Dashboard</Button>
+              <p className="text-[14px] text-slate-500 max-w-md font-medium">Your offer has been submitted. The negotiation workspace is now open for further discussion.</p>
+              <Button 
+                className="mt-6 h-11 bg-blue-600 hover:bg-blue-700 text-white font-medium" 
+                onClick={() => createdNegotiationId ? navigate(`/broker/negotiations/${createdNegotiationId}`) : navigate('/broker/dashboard')}
+              >
+                Open Negotiation Workspace
+              </Button>
             </div>
           ) : (
             <Form {...form}>

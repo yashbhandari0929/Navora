@@ -88,7 +88,7 @@ const getSidebarGroups = (role?: string) => {
           title: 'OPERATIONS',
           links: [
             { label: 'Active RFQs', path: '/broker/rfq', icon: FileText },
-            { label: 'My Quotations', path: '/broker/quotation', icon: FileText },
+            { label: 'My Quotations', path: '/broker/quotations', icon: FileText },
             { label: 'Negotiations', path: '/broker/negotiations', icon: MessageSquare },
           ]
         },

@@ -12,19 +12,15 @@ export const ApprovalQueue = () => {
   const formattedQueue = tenders
     .filter(t => t.status === 'PENDING_APPROVAL')
     .map(tender => {
-      const negotiation = negotiations.find(n => n.id === tender.negotiation_id);
-      const rfq = negotiation ? rfqs.find(r => r.id === negotiation.rfq_id) : null;
-      const quote = negotiation ? brokerQuotations.find(q => q.id === negotiation.quote_id) : null;
-      
-      const mlBenchmark = 27.80; // Dummy benchmark
-      const currentRate = negotiation?.current_quote || 0;
-      const savings = rfq ? (mlBenchmark - currentRate) * rfq.cargo_quantity : 0;
+      const mlBenchmark = tender.ml_benchmark_rate || 0; // Backend provided
+      const currentRate = tender.final_negotiated_rate || tender.initial_rate || 0;
+      const savings = tender.total_savings || 0;
 
       return {
         id: tender.id,
-        tender: tender.id,
-        rfq: rfq?.rfq_id || 'Unknown',
-        broker: quote?.broker_id || 'Unknown',
+        tender: tender.tender_id || tender.id,
+        rfq: tender.rfq?.rfqId || 'N/A',
+        broker: tender.broker?.companyName || 'N/A',
         freight: `$${currentRate.toFixed(2)}`,
         benchmark: `$${mlBenchmark.toFixed(2)}`,
         savingsValue: savings,

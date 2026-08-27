@@ -3,18 +3,22 @@ import { Notification } from '@/types';
 
 export const notificationApi = {
   getAll: async () => {
-    return apiClient.get('/notifications');
+    const response = await apiClient.get('/notifications');
+    return response.data;
   },
   
   create: async (data: Partial<Notification>) => {
-    return apiClient.post('/notifications', data);
+    const response = await apiClient.post('/notifications', data);
+    return response.data;
   },
   
   markAsRead: async (id: string) => {
-    return apiClient.patch(`/notifications/${id}/read`);
+    const response = await apiClient.patch(`/notifications/${id}/read`);
+    return response.data;
   },
   
   markAllAsRead: async () => {
-    return apiClient.patch('/notifications/read-all');
+    const response = await apiClient.patch('/notifications/read-all');
+    return response.data;
   }
 };

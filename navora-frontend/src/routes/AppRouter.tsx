@@ -20,6 +20,7 @@ import { NegotiationWorkspace } from '@/pages/chartering/NegotiationWorkspace';
 import { BrokerDashboard } from '@/pages/broker/BrokerDashboard';
 import { ActiveRFQs } from '@/pages/broker/ActiveRFQs';
 import { SubmitQuotation } from '@/pages/broker/SubmitQuotation';
+import { MyQuotations } from '@/pages/broker/MyQuotations';
 import { BrokerContracts } from '@/pages/broker/BrokerContracts';
 import { BrokerNegotiations } from '@/pages/broker/Negotiations';
 
@@ -74,7 +75,8 @@ export const AppRouter = () => {
           <Route path="/broker/dashboard" element={<BrokerDashboard />} />
           <Route path="/broker/rfq" element={<ActiveRFQs />} />
           <Route path="/broker/quotation" element={<SubmitQuotation />} />
-          <Route path="/broker/negotiations" element={<BrokerNegotiations />} />
+          <Route path="/broker/quotations" element={<MyQuotations />} />
+          <Route path="/broker/negotiations/:id?" element={<BrokerNegotiations />} />
           <Route path="/broker/contracts" element={<BrokerContracts />} />
         </Route>
 

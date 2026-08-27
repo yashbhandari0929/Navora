@@ -9,22 +9,18 @@ import { useAppStore } from '@/store/appStore';
 
 export const TenderDashboard = () => {
   const navigate = useNavigate();
-  const { tenders, rfqs, brokerQuotations, negotiations } = useAppStore();
+  const { tenders } = useAppStore();
 
   const formattedTenders = tenders.map(tender => {
-    const negotiation = negotiations.find(n => n.id === tender.negotiation_id);
-    const rfq = negotiation ? rfqs.find(r => r.id === negotiation.rfq_id) : null;
-    const quote = negotiation ? brokerQuotations.find(q => q.id === negotiation.quote_id) : null;
-    
-    const mlBenchmark = 27.80; // Assuming dummy benchmark
-    const currentRate = negotiation?.current_quote || 0;
-    const savings = rfq ? (mlBenchmark - currentRate) * rfq.cargo_quantity : 0;
+    const mlBenchmark = tender.ml_benchmark_rate || 0;
+    const currentRate = tender.final_negotiated_rate || tender.initial_rate || 0;
+    const savings = tender.total_savings || 0;
 
     return {
       id: tender.id,
-      tender: tender.id,
-      rfq: rfq?.rfq_id || 'Unknown',
-      broker: quote?.broker_id || 'Unknown',
+      tender: tender.tender_id || tender.id,
+      rfq: tender.rfq?.rfqId || 'N/A',
+      broker: tender.broker?.companyName || 'N/A',
       freight: `$${currentRate.toFixed(2)}`,
       savingsValue: savings,
       savings: `${savings >= 0 ? '$' : '-$'}${Math.abs(savings).toLocaleString()}`,
@@ -34,6 +30,11 @@ export const TenderDashboard = () => {
 
   const pendingApprovals = formattedTenders.filter(t => t.status === 'PENDING_APPROVAL').length;
   const approvedTenders = formattedTenders.filter(t => t.status === 'APPROVED').length;
+  
+  const totalSavings = formattedTenders.reduce((sum, t) => sum + t.savingsValue, 0);
+  const avgFreight = formattedTenders.length > 0 
+    ? formattedTenders.reduce((sum, t) => sum + parseFloat(t.freight.replace('$', '')), 0) / formattedTenders.length 
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -45,8 +46,8 @@ export const TenderDashboard = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard title="Pending Approvals" value={pendingApprovals.toString()} icon={Clock} className="border-l-4 border-l-amber-500" />
-        <KPICard title="Est. Savings (YTD)" value="$1.2M" icon={TrendingDown} trend={{ value: 12.5, isPositive: true }} />
-        <KPICard title="Average Freight" value="$13.80/MT" icon={FileCheck} />
+        <KPICard title="Est. Savings (YTD)" value={`$${totalSavings.toLocaleString()}`} icon={TrendingDown} trend={{ value: 12.5, isPositive: true }} />
+        <KPICard title="Average Freight" value={`$${avgFreight.toFixed(2)}/MT`} icon={FileCheck} />
         <KPICard title="Approved Tenders" value={approvedTenders.toString()} icon={ShieldCheck} />
       </div>
 

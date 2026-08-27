@@ -7,7 +7,13 @@ export const getVoyages = async (req: Request, res: Response): Promise<void> => 
   try {
     const voyages = await prisma.voyage.findMany({
       include: {
-        tender: true,
+        tender: {
+          include: {
+            rfq: true,
+            broker: true,
+            brokerQuotation: true
+          }
+        },
         procurementRequest: true,
         vessel: true
       }

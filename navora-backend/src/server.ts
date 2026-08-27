@@ -11,6 +11,9 @@ import tenderRoutes from './routes/tender.routes';
 import voyageRoutes from './routes/voyage.routes';
 import notificationRoutes from './routes/notification.routes';
 import auditRoutes from './routes/audit.routes';
+import brokerRoutes from './routes/broker.routes';
+import userRoutes from './routes/user.routes';
+import vesselRoutes from './routes/vessel.routes';
 
 dotenv.config();
 
@@ -34,6 +37,9 @@ app.use('/api/tenders', tenderRoutes);
 app.use('/api/voyages', voyageRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/audit-logs', auditRoutes);
+app.use('/api/broker', brokerRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/vessels', vesselRoutes);
 
 // ==========================================
 // PHASE 19 - HEALTH CHECK

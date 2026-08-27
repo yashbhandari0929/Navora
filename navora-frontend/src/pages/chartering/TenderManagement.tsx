@@ -33,11 +33,24 @@ export const TenderManagement = () => {
   const quote = activeNegotiation ? brokerQuotations.find(q => q.id === activeNegotiation.quote_id) : null;
   const rfq = activeNegotiation ? rfqs.find(r => r.id === activeNegotiation.rfq_id) : null;
 
-  const handleSubmit = () => {
-    if (!activeNegotiation || !user) return;
+  const mlBenchmark = activeNegotiation?.benchmark_rate || rfq?.target_rate || 0; 
+  const savings = (mlBenchmark - (activeNegotiation?.current_quote || 0)) * (rfq?.cargo_quantity || 0);
+  const displaySavings = savings > 0 ? savings : 0;
+
+  const handleSubmit = async () => {
+    if (!activeNegotiation || !user || !quote || !rfq) return;
     
-    createTender({
-      negotiation_id: activeNegotiation.id,
+    await createTender({
+      procurement_request_id: rfq.procurement_request_id,
+      rfq_id: rfq.id,
+      selected_quote_id: quote.id,
+      selected_broker_id: quote.broker_id,
+      selected_vessel_id: quote.vessel_id,
+      initial_rate: activeNegotiation.original_quote,
+      final_negotiated_rate: activeNegotiation.current_quote,
+      ml_benchmark_rate: mlBenchmark,
+      savings_per_mt: mlBenchmark - activeNegotiation.current_quote,
+      total_savings: savings,
       justification: 'Automated ML validation passed. Recommendation: Proceed with fixture.',
     }, user);
     
@@ -47,10 +60,6 @@ export const TenderManagement = () => {
   if (!activeNegotiation || !quote || !rfq) {
     return <div className="p-8 text-center">No active negotiation found.</div>;
   }
-
-  const mlBenchmark = 27.80; 
-  const savings = (mlBenchmark - activeNegotiation.current_quote) * rfq.cargo_quantity;
-  const displaySavings = savings > 0 ? savings : 0;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">

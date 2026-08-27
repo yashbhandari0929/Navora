@@ -127,6 +127,7 @@ export interface BrokerQuotation {
   demurrage_rate?: number;
   detention_value?: number;
   dispatch_rate?: number;
+  negotiations?: any[];
 }
 
 export type NegotiationStatus = 'OPEN' | 'COUNTEROFFER' | 'ACCEPTED' | 'REJECTED' | 'CLOSED' | 'AGREED';
@@ -181,6 +182,10 @@ export interface Tender {
   approved_at?: string;
   approved_by?: string;
   rejection_reason?: string;
+  rfq?: any;
+  broker?: any;
+  brokerQuotation?: any;
+  vessel?: any;
 }
 
 export type VoyageStatus = 'PENDING_PORT_REVIEW' | 'CLEARED' | 'IN_TRANSIT' | 'ARRIVED' | 'LOADING' | 'UNLOADING' | 'COMPLETED';
@@ -205,6 +210,9 @@ export interface Voyage {
   cargo_delivery_status?: 'PENDING' | 'IN_TRANSIT' | 'DELIVERED';
   voyage_status: VoyageStatus;
   completed_at?: string;
+  tender?: any;
+  procurementRequest?: any;
+  vessel?: any;
 }
 
 export interface Notification {

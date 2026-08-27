@@ -7,18 +7,35 @@ import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/store/appStore';
 import { useAuthStore } from '@/store/authStore';
 import { useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
 
 export const BrokerDashboard = () => {
-  const { rfqs, brokerQuotations, notifications, negotiations } = useAppStore();
+  const { 
+    rfqs, 
+    notifications, 
+    brokerDashboardQuotes, 
+    brokerDashboardContracts, 
+    brokerDashboardNegotiations,
+    fetchBrokerQuotations,
+    fetchBrokerContracts,
+    fetchBrokerNegotiations
+  } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
 
+  // Background hydration for live sync
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchBrokerQuotations();
+      fetchBrokerContracts();
+      fetchBrokerNegotiations();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [fetchBrokerQuotations, fetchBrokerContracts, fetchBrokerNegotiations]);
+
   const publishedRFQs = rfqs.filter(r => r.status === 'PUBLISHED');
-  const myQuotes = brokerQuotations.filter(q => q.broker_id === user?.id);
-  const myNegotiations = negotiations.filter(n => {
-    const quote = myQuotes.find(q => q.id === n.quote_id);
-    return !!quote && n.status !== 'CLOSED';
-  });
+  const winRate = brokerDashboardQuotes.length > 0 ? Math.round((brokerDashboardContracts.length / brokerDashboardQuotes.length) * 100) : 0;
+
   const myNotifications = notifications.filter(n => n.user_id === user?.id || (n.user_id === 'ALL' && n.role === user?.role)).slice(0, 5);
   return (
     <div className="space-y-6">
@@ -30,24 +47,23 @@ export const BrokerDashboard = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard title="RFQs Available" value={publishedRFQs.length.toString()} icon={FileText} />
-        <KPICard title="Submitted Quotes" value={myQuotes.length.toString()} icon={MessageSquare} />
-        <KPICard title="Active Contracts" value="0" icon={FileCheck} />
-        <KPICard title="Win Rate" value="0%" icon={Target} trend={{ value: 0, isPositive: true }} />
+        <KPICard title="Submitted Quotes" value={brokerDashboardQuotes.length.toString()} icon={MessageSquare} />
+        <KPICard title="Active Contracts" value={brokerDashboardContracts.length.toString()} icon={FileCheck} />
+        <KPICard title="Win Rate" value={`${winRate}%`} icon={Target} trend={{ value: winRate, isPositive: true }} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <DataTable 
           title="Recent Quotations" 
-          data={myQuotes.map(q => {
-            const r = rfqs.find(rfq => rfq.id === q.rfq_id);
+          data={brokerDashboardQuotes.map(q => {
             return {
               id: q.id,
-              rfq: r?.rfq_id || 'Unknown',
-              commodity: r?.commodity || 'Unknown',
-              vessel: q.vessel_name || 'Unknown',
-              rate: `$${q.quoted_rate.toFixed(2)}`,
+              rfq: q.rfq?.rfqId || 'Unknown',
+              commodity: q.rfq?.commodity || 'Unknown',
+              vessel: q.vessel?.vesselName || 'Unknown',
+              rate: `$${q.quotedRate.toFixed(2)}`,
               status: q.status,
-              updated: new Date(q.updated_at).toLocaleDateString()
+              updated: new Date(q.updatedAt).toLocaleDateString()
             };
           })}
           columns={[
@@ -62,29 +78,28 @@ export const BrokerDashboard = () => {
 
         <DataTable 
           title="Active Negotiations" 
-          data={myNegotiations.map(n => {
-            const quote = myQuotes.find(q => q.id === n.quote_id);
-            const rfq = rfqs.find(r => r.id === n.rfq_id);
+          data={brokerDashboardNegotiations.map(n => {
             return {
               id: n.id,
-              rfq: rfq?.rfq_id || 'Unknown',
-              charterer: 'Chartering Officer', // Or fetch from Users if available
-              vessel: quote?.vessel_name || 'Unknown',
-              rate: `$${n.current_quote.toFixed(2)}`,
+              company: n.brokerQuotation?.broker?.companyName || 'Broker',
+              rfq: n.rfq?.rfqId || 'Unknown',
+              commodity: n.rfq?.commodity || 'Unknown',
+              rate: `$${n.currentQuote.toFixed(2)}`,
               status: n.status,
-              updated: new Date(n.updated_at || n.created_at).toLocaleDateString()
+              updated: new Date(n.updatedAt || n.createdAt).toLocaleDateString()
             };
           })}
           columns={[
-            { header: 'RFQ', accessorKey: 'rfq' },
-            { header: 'Charterer', accessorKey: 'charterer' },
-            { header: 'Vessel', accessorKey: 'vessel' },
+            { header: 'Broker Company', accessorKey: 'company', cell: (item: any) => <span className="font-semibold">{item.company}</span> },
+            { header: 'RFQ Number', accessorKey: 'rfq' },
+            { header: 'Commodity', accessorKey: 'commodity' },
             { header: 'Current Rate', accessorKey: 'rate' },
             { header: 'Status', accessorKey: 'status', cell: (item: any) => <StatusBadge status={item.status} /> },
+            { header: 'Last Updated', accessorKey: 'updated' },
             { header: 'Action', accessorKey: 'id', cell: (item: any) => (
                <button 
-                  onClick={() => navigate('/broker/negotiation', { state: { negotiationId: item.id } })}
-                  className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm"
+                  onClick={() => navigate(`/broker/negotiations/${item.id}`)}
+                  className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm font-medium shadow-sm"
                >
                   View
                </button>

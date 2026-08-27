@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiClient from '@/api/apiClient';
 import { Anchor, FileText, TrendingDown, Clock, X } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { KPICard } from '@/components/common/KPICard';
@@ -10,11 +11,33 @@ import { useAuthStore } from '@/store/authStore';
 import { useNavigate } from 'react-router-dom';
 
 export const CharteringDashboard = () => {
-  const { rfqs, negotiations, procurementRequests, brokerQuotations, tenders, receiveProcurementRequest, startNegotiation } = useAppStore();
+  const { rfqs, negotiations, procurementRequests, brokerQuotations, tenders, receiveProcurementRequest, startNegotiation, validateQuotation, fetchQuotations, fetchNegotiations } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   
   const [selectedRfqId, setSelectedRfqId] = useState<string | null>(null);
+  const [rfqQuotes, setRfqQuotes] = useState<any[]>([]);
+
+  // Background hydration for live sync
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchQuotations();
+      fetchNegotiations();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [fetchQuotations, fetchNegotiations]);
+
+  useEffect(() => {
+    if (selectedRfqId) {
+      apiClient.get(`/rfqs/${selectedRfqId}/quotes`).then(res => {
+        if (res.data.success) {
+          setRfqQuotes(res.data.data);
+        }
+      }).catch(err => console.error("Failed to fetch RFQ quotes", err));
+    } else {
+      setRfqQuotes([]);
+    }
+  }, [selectedRfqId]);
   
   // Pending Requests that need an RFQ
   const pendingRequests = procurementRequests.filter(pr => pr.status === 'SUBMITTED' || pr.status === 'RECEIVED_BY_CHARTERING');
@@ -136,32 +159,86 @@ export const CharteringDashboard = () => {
           >
             <X className="h-5 w-5" />
           </button>
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white">Quotation Comparison Workspace</h2>
+            <p className="text-sm text-slate-500">Evaluating offers for RFQ: {rfqs.find(r => r.id === selectedRfqId)?.rfq_id}</p>
+          </div>
           <DataTable 
-            title={`Quotations for RFQ: ${rfqs.find(r => r.id === selectedRfqId)?.rfq_id}`}
-            data={brokerQuotations.filter(q => q.rfq_id === selectedRfqId)}
+            title=""
+            data={
+              (() => {
+                const validQuotes = rfqQuotes.filter(q => q.status !== 'REJECTED');
+                const lowestRate = validQuotes.length > 0 ? Math.min(...validQuotes.map(q => q.quotedRate)) : null;
+                const lowestRisk = validQuotes.length > 0 ? Math.max(...validQuotes.map(q => q.compatibilityScore || 0)) : null;
+                
+                return rfqQuotes.map(q => ({
+                  ...q,
+                  isLowestRate: q.status !== 'REJECTED' && q.quotedRate === lowestRate,
+                  isLowestRisk: q.status !== 'REJECTED' && (q.compatibilityScore || 0) === lowestRisk,
+                }));
+              })()
+            }
             columns={[
-              { header: 'Quote ID', accessorKey: 'id', cell: (item: any) => <span className="font-medium text-slate-600">...{item.id.slice(-6)}</span> },
-              { header: 'Broker', accessorKey: 'broker_name' },
-              { header: 'Vessel', accessorKey: 'vessel_name' },
-              { header: 'IMO', accessorKey: 'imo_number' },
-              { header: 'DWT', accessorKey: 'dwt', cell: (item: any) => item.dwt ? item.dwt.toLocaleString() : '-' },
-              { header: 'Rate (USD/MT)', accessorKey: 'quoted_rate', cell: (item: any) => <span className="font-semibold text-emerald-600">${item.quoted_rate.toFixed(2)}</span> },
+              { header: 'Broker Company', accessorKey: 'broker.companyName', cell: (item: any) => (
+                <div className="flex flex-col">
+                  <span className="font-semibold">{item.broker?.companyName || 'Unknown Broker'}</span>
+                  <div className="flex gap-1 mt-1">
+                    {item.isLowestRate && <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-bold uppercase">Best Price</span>}
+                    {item.isLowestRisk && <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold uppercase">Lowest Risk</span>}
+                  </div>
+                </div>
+              )},
+              { header: 'Vessel Name', accessorKey: 'vessel.vesselName', cell: (item: any) => item.vessel?.vesselName || 'Unknown' },
+              { header: 'IMO', accessorKey: 'vessel.imoNumber', cell: (item: any) => <span className="text-xs text-slate-500">{item.vessel?.imoNumber || '-'}</span> },
+              { header: 'DWT', accessorKey: 'vessel.dwt', cell: (item: any) => item.vessel?.dwt ? `${item.vessel.dwt.toLocaleString()} MT` : '-' },
+              { header: 'Quoted Rate', accessorKey: 'quotedRate', cell: (item: any) => (
+                <span className={`font-bold ${item.isLowestRate ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'}`}>
+                  ${item.quotedRate.toFixed(2)}
+                </span>
+              )},
+              { header: 'Transit', accessorKey: 'transit', cell: (item: any) => {
+                if (item.laycanStart && item.laycanEnd) {
+                  const days = Math.ceil((new Date(item.laycanEnd).getTime() - new Date(item.laycanStart).getTime()) / (1000 * 60 * 60 * 24));
+                  return `${days} Days`;
+                }
+                return 'N/A';
+              }},
+              { header: 'Score', accessorKey: 'compatibilityScore', cell: (item: any) => (
+                <div className="flex items-center gap-1.5">
+                  <div className="w-12 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="h-full bg-blue-500 rounded-full" style={{ width: `${item.compatibilityScore || 0}%` }}></div>
+                  </div>
+                  <span className="text-xs font-medium">{item.compatibilityScore ? `${item.compatibilityScore}%` : 'Pending'}</span>
+                </div>
+              )},
               { header: 'Status', accessorKey: 'status', cell: (item: any) => <StatusBadge status={item.status} /> },
               { header: 'Action', accessorKey: 'id', cell: (item: any) => {
-                const hasNegotiation = negotiations.some(n => n.quote_id === item.id);
+                const hasNegotiation = negotiations.some(n => n.quote_id === item.id || (n as any).quoteId === item.id);
                 return (
-                  <button 
-                    disabled={hasNegotiation}
-                    onClick={async () => {
-                      if (user) {
-                        await startNegotiation(selectedRfqId, item.id, user);
-                        navigate('/chartering/negotiation');
-                      }
-                    }}
-                    className={`px-3 py-1 text-sm font-medium rounded text-white ${hasNegotiation ? 'bg-slate-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
-                  >
-                    {hasNegotiation ? 'Negotiating' : 'Start Negotiation'}
-                  </button>
+                  <div className="flex gap-2">
+                    <button 
+                      disabled={item.status === 'REJECTED'}
+                      onClick={async () => {
+                        if (user) {
+                          if (!hasNegotiation) {
+                            await startNegotiation(selectedRfqId, item.id, user);
+                          }
+                          navigate('/chartering/negotiation');
+                        }
+                      }}
+                      className={`px-3 py-1 text-sm font-medium rounded text-white ${item.status === 'REJECTED' ? 'bg-slate-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-500/20'}`}
+                    >
+                      Open Negotiation
+                    </button>
+                    {!hasNegotiation && item.status !== 'REJECTED' && (
+                      <button 
+                        onClick={() => validateQuotation(item.id, 'REJECTED', user!)}
+                        className="px-3 py-1 text-sm font-medium rounded border border-red-200 text-red-600 hover:bg-red-50"
+                      >
+                        Reject
+                      </button>
+                    )}
+                  </div>
                 )
               }}
             ]}

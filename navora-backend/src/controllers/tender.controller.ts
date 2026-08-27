@@ -10,9 +10,14 @@ export const getTenders = async (req: Request, res: Response): Promise<void> => 
       include: {
         procurementRequest: true,
         rfq: true,
-        brokerQuotation: true,
+        brokerQuotation: {
+          include: {
+            negotiations: true
+          }
+        },
         broker: true,
-        vessel: true
+        vessel: true,
+        voyages: true
       }
     });
     res.json({ success: true, data: tenders });
