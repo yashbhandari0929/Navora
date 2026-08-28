@@ -1,0 +1,92 @@
+{
+  "freight_rate": {
+    "test_mae": 1.9792146952311198,
+    "test_rmse": 2.3452237587741114,
+    "test_mape_pct": 5.708025896388192,
+    "backtest_last90d_mae": 2.033975582522946,
+    "backtest_last90d_rmse": 2.4037339071981325,
+    "backtest_last90d_mape_pct": 5.915365511589172,
+    "interval_50_coverage": 0.07555555555555556,
+    "interval_80_coverage": 0.2088888888888889,
+    "model_file": "freight_rate_v1.json",
+    "residual_std": 0.5380360281300768
+  },
+  "market_entry": {
+    "test_accuracy_chrono": 0.9955555555555555,
+    "test_f1_weighted_chrono": 0.9951161048689139,
+    "stratified_macro_f1": 0.9983799265768617,
+    "per_class_chrono": {
+      "Enter Now": {
+        "precision": 0.9955156950672646,
+        "recall": 1.0,
+        "f1": 0.9977528089887641,
+        "support": 222
+      },
+      "Monitor Market": {
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "support": 3
+      },
+      "Strong Buy Opportunity": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "Delay Charter": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      }
+    },
+    "confusion_matrix_chrono": [
+      [
+        222,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        2,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "mean_max_prob_test": 0.9976015090942383,
+    "model_file": "market_entry_v1.json",
+    "note": "Classes are temporally clustered; recent chrono test window is single-class dominated. stratified_macro_f1 is the fair metric."
+  },
+  "operational_risk": {
+    "test_mae": 6.089205426534017,
+    "test_rmse": 7.370511783561692,
+    "test_mape_pct": 48.406167268499324,
+    "interval_50_coverage": 0.3466666666666667,
+    "interval_80_coverage": 0.6266666666666667,
+    "model_file": "operational_risk_v1.json",
+    "residual_std": 5.6076025582015925
+  },
+  "vessel_compatibility": {
+    "test_mae": 7.5573970425075965,
+    "test_rmse": 8.877787500424928,
+    "test_mape_pct": 9.384281676856068,
+    "interval_50_coverage": 0.3288888888888889,
+    "interval_80_coverage": 0.5733333333333334,
+    "model_file": "vessel_compatibility_v1.json",
+    "residual_std": 6.528661315695687
+  }
+}

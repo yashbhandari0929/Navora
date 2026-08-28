@@ -1,0 +1,153 @@
+{
+  "target": "vessel_compatibility_pct",
+  "numeric": [
+    "vessel_draft_m",
+    "vessel_loa_m",
+    "vessel_beam_m",
+    "vessel_dwt_mt",
+    "vessel_age_years",
+    "service_speed_knots",
+    "port_max_draft_m",
+    "port_max_loa_m",
+    "port_max_beam_m",
+    "port_handling_capacity_mpth",
+    "port_annual_capacity_mmt",
+    "port_capacity_util_pct",
+    "port_avg_wait_hours",
+    "port_avg_turnaround_hours",
+    "port_congestion_pct",
+    "berth_occupancy_pct",
+    "route_distance_nm",
+    "est_voyage_duration_days",
+    "cargo_quantity_mt",
+    "is_draft_compatible",
+    "is_loa_compatible",
+    "is_beam_compatible"
+  ],
+  "categorical": [
+    "origin_country",
+    "destination_state",
+    "commodity_type",
+    "vessel_type",
+    "season",
+    "cargo_hazard_classification"
+  ],
+  "features": [
+    "vessel_draft_m",
+    "vessel_loa_m",
+    "vessel_beam_m",
+    "vessel_dwt_mt",
+    "vessel_age_years",
+    "service_speed_knots",
+    "port_max_draft_m",
+    "port_max_loa_m",
+    "port_max_beam_m",
+    "port_handling_capacity_mpth",
+    "port_annual_capacity_mmt",
+    "port_capacity_util_pct",
+    "port_avg_wait_hours",
+    "port_avg_turnaround_hours",
+    "port_congestion_pct",
+    "berth_occupancy_pct",
+    "route_distance_nm",
+    "est_voyage_duration_days",
+    "cargo_quantity_mt",
+    "is_draft_compatible",
+    "is_loa_compatible",
+    "is_beam_compatible",
+    "origin_country",
+    "destination_state",
+    "commodity_type",
+    "vessel_type",
+    "season",
+    "cargo_hazard_classification"
+  ],
+  "best_params": {
+    "colsample_bytree": 0.9,
+    "learning_rate": 0.05,
+    "max_depth": 3,
+    "n_estimators": 300,
+    "subsample": 0.8
+  },
+  "residual_std": 6.528661315695687,
+  "interval_z": {
+    "50": 0.6745,
+    "80": 1.2816
+  },
+  "test_frac": 0.15,
+  "n_train": 1275,
+  "n_test": 225,
+  "feature_importance": {
+    "is_draft_compatible": 0.7890466451644897,
+    "port_max_draft_m": 0.02091287635266781,
+    "destination_state": 0.009827731177210808,
+    "vessel_type": 0.009744573384523392,
+    "vessel_draft_m": 0.008608097210526466,
+    "cargo_quantity_mt": 0.008534377440810204,
+    "port_handling_capacity_mpth": 0.008395368233323097,
+    "vessel_loa_m": 0.008389887399971485,
+    "port_avg_turnaround_hours": 0.008078444749116898,
+    "berth_occupancy_pct": 0.007893514819443226,
+    "route_distance_nm": 0.007787703070789576,
+    "vessel_age_years": 0.0077705783769488335,
+    "origin_country": 0.007693830411881208,
+    "commodity_type": 0.007692880462855101,
+    "port_capacity_util_pct": 0.007607071194797754,
+    "port_max_loa_m": 0.007594226393848658,
+    "port_annual_capacity_mmt": 0.007385380566120148,
+    "port_congestion_pct": 0.007358364760875702,
+    "service_speed_knots": 0.007100543938577175,
+    "season": 0.00704963319003582,
+    "port_max_beam_m": 0.006988415494561195,
+    "est_voyage_duration_days": 0.006961459759622812,
+    "is_loa_compatible": 0.00695052370429039,
+    "vessel_beam_m": 0.006784345954656601,
+    "port_avg_wait_hours": 0.006653567776083946,
+    "vessel_dwt_mt": 0.0066366600804030895,
+    "is_beam_compatible": 0.004553302191197872,
+    "cargo_hazard_classification": 0.0
+  },
+  "category_levels": {
+    "origin_country": [
+      "Australia",
+      "Indonesia",
+      "Mozambique",
+      "Russia",
+      "United States",
+      "_unknown"
+    ],
+    "destination_state": [
+      "Andhra Pradesh",
+      "Odisha",
+      "West Bengal",
+      "_unknown"
+    ],
+    "commodity_type": [
+      "Bauxite",
+      "Coking Coal",
+      "Iron Ore",
+      "Limestone",
+      "Thermal Coal",
+      "_unknown"
+    ],
+    "vessel_type": [
+      "Capesize",
+      "Handysize",
+      "Panamax",
+      "Supramax",
+      "_unknown"
+    ],
+    "season": [
+      "Monsoon",
+      "Post-Monsoon",
+      "Summer",
+      "Winter",
+      "_unknown"
+    ],
+    "cargo_hazard_classification": [
+      "Combustible",
+      "Non-Hazardous",
+      "_unknown"
+    ]
+  }
+}

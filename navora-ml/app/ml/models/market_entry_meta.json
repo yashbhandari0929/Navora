@@ -1,0 +1,144 @@
+{
+  "target": "market_entry_recommendation",
+  "numeric": [
+    "bdi",
+    "bcapesize",
+    "bpanamax",
+    "bsupramax",
+    "bhandysize",
+    "crude_oil_usd",
+    "bunker_fuel_usd",
+    "thermal_coal_usd",
+    "iron_ore_usd",
+    "import_demand_mt",
+    "export_supply_mt",
+    "fleet_capacity_mdwt",
+    "port_congestion_pct",
+    "route_distance_nm",
+    "cargo_quantity_mt",
+    "freight_rate_usd"
+  ],
+  "categorical": [
+    "commodity_type",
+    "vessel_type",
+    "season",
+    "market_demand_level",
+    "market_supply_level",
+    "freight_market_trend"
+  ],
+  "features": [
+    "bdi",
+    "bcapesize",
+    "bpanamax",
+    "bsupramax",
+    "bhandysize",
+    "crude_oil_usd",
+    "bunker_fuel_usd",
+    "thermal_coal_usd",
+    "iron_ore_usd",
+    "import_demand_mt",
+    "export_supply_mt",
+    "fleet_capacity_mdwt",
+    "port_congestion_pct",
+    "route_distance_nm",
+    "cargo_quantity_mt",
+    "freight_rate_usd",
+    "commodity_type",
+    "vessel_type",
+    "season",
+    "market_demand_level",
+    "market_supply_level",
+    "freight_market_trend"
+  ],
+  "class_order": [
+    "Enter Now",
+    "Monitor Market",
+    "Strong Buy Opportunity",
+    "Delay Charter"
+  ],
+  "class_map": {
+    "Enter Now": 0,
+    "Monitor Market": 1,
+    "Strong Buy Opportunity": 2,
+    "Delay Charter": 3
+  },
+  "best_params": {
+    "colsample_bytree": 0.7,
+    "learning_rate": 0.1,
+    "max_depth": 3,
+    "min_child_weight": 1,
+    "n_estimators": 300,
+    "subsample": 0.8
+  },
+  "test_frac": 0.15,
+  "n_train": 1275,
+  "n_test": 225,
+  "feature_importance": {
+    "market_supply_level": 0.2762667238712311,
+    "market_demand_level": 0.23049214482307434,
+    "port_congestion_pct": 0.14057672023773193,
+    "bdi": 0.09387143701314926,
+    "freight_rate_usd": 0.07619987428188324,
+    "crude_oil_usd": 0.07046344876289368,
+    "freight_market_trend": 0.0557946115732193,
+    "iron_ore_usd": 0.010644310154020786,
+    "season": 0.009847182780504227,
+    "thermal_coal_usd": 0.005047529470175505,
+    "import_demand_mt": 0.004598184954375029,
+    "bunker_fuel_usd": 0.004322598688304424,
+    "cargo_quantity_mt": 0.004206167999655008,
+    "bcapesize": 0.003999113105237484,
+    "route_distance_nm": 0.0028803269378840923,
+    "bhandysize": 0.0028733285143971443,
+    "bsupramax": 0.002385187428444624,
+    "commodity_type": 0.001973786624148488,
+    "export_supply_mt": 0.0012395029189065099,
+    "fleet_capacity_mdwt": 0.0010142738465219736,
+    "bpanamax": 0.0006903096218593419,
+    "vessel_type": 0.0006131841219030321
+  },
+  "mean_max_prob_test": 0.9976015090942383,
+  "stratified_macro_f1": 0.9983799265768617,
+  "category_levels": {
+    "commodity_type": [
+      "Bauxite",
+      "Coking Coal",
+      "Iron Ore",
+      "Limestone",
+      "Thermal Coal",
+      "_unknown"
+    ],
+    "vessel_type": [
+      "Capesize",
+      "Handysize",
+      "Panamax",
+      "Supramax",
+      "_unknown"
+    ],
+    "season": [
+      "Monsoon",
+      "Post-Monsoon",
+      "Summer",
+      "Winter",
+      "_unknown"
+    ],
+    "market_demand_level": [
+      "High",
+      "Low",
+      "Moderate",
+      "_unknown"
+    ],
+    "market_supply_level": [
+      "High",
+      "Low",
+      "Moderate",
+      "_unknown"
+    ],
+    "freight_market_trend": [
+      "Decreasing",
+      "Increasing",
+      "Stable",
+      "_unknown"
+    ]
+  }
+}
